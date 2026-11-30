@@ -104,6 +104,65 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .find button:active{transform:scale(.96)}
 @media (prefers-reduced-motion:reduce){.find::before,.find .bell{animation:none}}
 
+
+/* «Розклад»: what the tablet does by itself */
+.sched-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.sched-h h2{margin:0}
+.add{border:0;border-radius:12px;padding:8px 14px;font-weight:700;background:rgba(255,200,90,.14);color:#ffd27a;border:1px solid rgba(255,200,90,.3)}
+.plans{display:flex;flex-direction:column;gap:10px}
+.plan{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:14px 16px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);transition:opacity .3s}
+.plan.off{opacity:.5}
+.plan .tm{grid-row:1/3;font:800 34px/1 var(--f);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:#ffe2a8}
+.plan.off .tm{color:var(--dim)}
+.plan .nm{font-weight:700;font-size:15px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.plan .nm small{font-weight:400;color:var(--ok);font-size:12.5px}
+.plan.off .nm small{color:var(--dim)}
+.plan .what{grid-column:2;color:var(--dim);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plan .days{display:flex;gap:3px;margin-top:2px}
+.plan .days i{font-style:normal;font-size:11px;width:22px;text-align:center;padding:2px 0;border-radius:6px;color:#56627a}
+.plan .days i.y{background:rgba(255,200,90,.16);color:#ffd27a}
+.plan .acts{grid-row:1/3;grid-column:3;display:flex;gap:6px;align-items:center}
+.ib{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:15px;display:grid;place-items:center;padding:0}
+.plan .tog{width:50px;height:30px}.plan .tog::after{width:22px;height:22px}.plan .tog[aria-checked=true]::after{transform:translateX(20px)}
+.plan .tog[aria-checked=true]{background:#e9a93a}
+@media (max-width:560px){
+  .plan{grid-template-columns:auto minmax(0,1fr)}
+  .plan .tm{font-size:28px}
+  .plan .what{grid-column:1/-1}
+  .plan .acts{grid-row:auto;grid-column:1/-1;justify-content:flex-end}
+}
+.sched-empty{color:var(--dim);font-size:13.5px;line-height:1.6;padding:6px 2px}
+.sched-empty q{color:var(--fg);quotes:"«" "»"}
+.sched-note{margin:10px 2px 0;color:var(--dim);font-size:12.5px}
+
+/* editor sheet */
+.sheet{position:fixed;inset:0;z-index:8;background:rgba(5,8,14,.7);display:grid;place-items:center;padding:16px;animation:fade .25s}
+.sheet form{width:min(520px,100%);max-height:100%;overflow:auto;background:#121a28;border:1px solid var(--line);border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:16px}
+.sheet h3{margin:0;font:700 22px var(--f)}
+.sheet label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--dim)}
+.sheet input[type=text],.sheet input[type=time],.sheet select{font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;width:100%;color-scheme:dark}
+.sheet input[type=time]{font:800 30px var(--f);padding:6px 12px;width:auto;letter-spacing:-.01em}
+.row{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap}
+.row>*{flex:1;min-width:140px}
+.dpick{display:flex;gap:5px;flex-wrap:wrap}
+.dpick button{border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:8px 0;width:44px;font-size:13.5px;color:var(--dim)}
+.dpick button.y{background:rgba(255,200,90,.18);border-color:rgba(255,200,90,.4);color:#ffd27a;font-weight:700}
+.quick{display:flex;gap:6px;margin-top:6px}
+.quick button{border:0;background:none;color:var(--ok);font-size:12.5px;padding:2px 4px}
+.todo{display:flex;flex-direction:column;gap:8px}
+.todo .t{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--panel2);border:1px solid var(--line)}
+.todo .t input[type=checkbox]{width:20px;height:20px;accent-color:var(--ok);flex:none}
+.todo .t span{flex:none;min-width:120px;font-size:14px}
+.todo .t select,.todo .t input[type=text]{flex:1;padding:7px 10px;min-width:0}
+.todo .t input[type=range]{flex:1;accent-color:#e9a93a}
+.todo .t output{min-width:38px;text-align:right;color:var(--dim);font-size:13px}
+.sheet .btns{display:flex;gap:10px;justify-content:flex-end}
+.sheet .btns button{border:0;border-radius:14px;padding:12px 20px;font-weight:700}
+.sheet .save{background:var(--ok);color:#06281c}
+.sheet .cancel{background:rgba(255,255,255,.06)}
+.sheet .err{color:var(--bad);font-size:13px;min-height:1em;margin:-6px 0 0}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1e2a3f;border:1px solid var(--line);border-radius:14px;padding:12px 18px;z-index:9;font-size:14px;box-shadow:0 10px 40px rgba(0,0,0,.4);animation:in .3s;max-width:calc(100vw - 32px)}
+
 /* diary */
 .diary{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);padding:max(20px,env(safe-area-inset-top)) 20px 20px;background:#101725;border-left:1px solid var(--line);transform:translateX(100%);transition:transform .3s;display:flex;flex-direction:column;z-index:6}
 .diary.open{transform:none}
@@ -145,6 +204,11 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 
   <div class="right">
     <section class="card">
+      <div class="sched-h"><h2>Розклад</h2><button class="add" id="btnAdd">+ Додати</button></div>
+      <div class="plans" id="plans"></div>
+      <p class="sched-note" id="schedNote">Планшет виконає це сам у потрібний час — навіть без інтернету, поки Пульт слухає.</p>
+    </section>
+    <section class="card">
       <h2>Журнал</h2>
       <div class="log" id="log"></div>
     </section>
@@ -154,7 +218,8 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
         <span>Розбудити й зняти свайп</span><span>Відкрити застосунок <em>· будь-який</em></span><span>Відкрити посилання</span>
         <span>Сказати вголос</span><span>Показати великий напис</span><span>Гучність</span><span>Не гасити екран</span><span>На головний екран</span>
         <span>Яскравість <em>· або авто</em></span><span>Ліхтарик <em>· увімкнути чи блимнути</em></span>
-        <span class="new">Знайти планшет <em>· дзвін, світло й «Я тут!»</em></span>
+        <span>Знайти планшет <em>· дзвін, світло й «Я тут!»</em></span>
+        <span class="new">Розклад <em>· щодня, у будні чи один раз</em></span>
       </div>
     </section>
     <div class="foot"><button class="chip" id="btnTest">Перевірити голосом</button><span class="ver" id="ver">Лабораторія Claude</span></div>
@@ -169,6 +234,29 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
   <button id="findStop">Знайшов!</button>
 </div>
 
+
+<div class="sheet" id="sheet" hidden>
+  <form id="planForm" autocomplete="off">
+    <h3 id="sheetTitle">Новий розклад</h3>
+    <div class="row">
+      <label class="f">Коли<input type="time" id="fTime" value="07:30" required></label>
+      <label class="f">Назва<input type="text" id="fName" maxlength="40" placeholder="Наприклад, Ранок"></label>
+    </div>
+    <div>
+      <div class="dpick" id="fDays"></div>
+      <div class="quick"><button type="button" data-d="1111111">щодня</button><button type="button" data-d="1111100">будні</button><button type="button" data-d="0000011">вихідні</button></div>
+    </div>
+    <div class="todo">
+      <label class="t"><input type="checkbox" id="cWake" checked><span>Розбудити екран</span></label>
+      <label class="t"><input type="checkbox" id="cBright"><span>Яскравість</span><input type="range" id="fBright" min="5" max="100" value="60"><output id="oBright">60%</output></label>
+      <label class="t"><input type="checkbox" id="cOpen" checked><span>Відкрити</span><select id="fApp"></select></label>
+      <label class="t"><input type="checkbox" id="cSay"><span>Сказати вголос</span><input type="text" id="fSay" placeholder="Доброго ранку!"></label>
+      <label class="t"><input type="checkbox" id="cShow"><span>Показати напис</span><input type="text" id="fShow" placeholder="Не забудь парасольку"></label>
+    </div>
+    <p class="err" id="fErr"></p>
+    <div class="btns"><button type="button" class="cancel" id="fCancel">Скасувати</button><button type="submit" class="save">Зберегти</button></div>
+  </form>
+</div>
 <div class="msg" id="msg" hidden><div><p id="msgText"></p><small>Напис від Claude · торкніться, щоб закрити</small></div></div>
 
 <aside class="diary" id="diary" aria-label="Щоденник змін">
@@ -192,7 +280,13 @@ const fake = {
     { t: now - 26 * 3600e3, title: 'Відкрий YouTube', ok: false, lines: ['✓ розбудив і розблокував', '✗ не знайшов застосунок «YouTube Kids»'] }
   ]
 };
+fake.plans = [
+  { name: 'Ранок', time: '07:00', days: '1111100', date: '', on: true, actions: [{ do: 'wake' }, { do: 'brightness', level: '60' }, { do: 'open', app: 'ua.nebo.vikno' }, { do: 'say', text: 'Доброго ранку! У Львові хмарно.' }] },
+  { name: 'Неділя з Ебру', time: '10:30', days: '0000001', date: '', on: true, actions: [{ do: 'wake' }, { do: 'open', app: 'ua.nebo.ebru' }] },
+  { name: 'Нічник', time: '22:45', days: '1111111', date: '', on: false, actions: [{ do: 'brightness', level: '10' }, { do: 'volume', level: 15 }, { do: 'show', text: 'На добраніч' }] }
+];
 const qs = new URLSearchParams(location.search);
+if (qs.get('plans') === '0') fake.plans = [];
 if (qs.get('state') === 'off') Object.assign(fake.st, { on: false, running: false, online: false, overlay: false, battery: false, notif: false, settings: false, status: 'Вимкнено' });
 if (qs.get('state') === 'empty') fake.log = [];
 const P = window.Pult || {
@@ -202,7 +296,14 @@ const P = window.Pult || {
   test: () => { fake.log.unshift({ t: Date.now(), title: 'Перевірка з планшета', ok: true, lines: ["✓ сказав: «Пульт на зв'язку»"] }); },
   takeMessage: () => { const m = qs.get('msg') || ''; qs.delete('msg'); return m; }, version: () => '',
   takeFind: () => { const f = qs.get('find'); qs.delete('find'); return f ? (f === '1' ? 'Я тут!' : f) + '\n30' : ''; },
-  findOver: () => false, stopFind: () => {}
+  findOver: () => false, stopFind: () => {},
+  plans: () => JSON.stringify(fake.plans),
+  addPlan: j => { const p = JSON.parse(j); p.on = true; p.days = p.days || '1111111'; p.date = p.date || ''; p.name = p.name || p.time;
+    const i = fake.plans.findIndex(x => x.name.toLowerCase() === p.name.toLowerCase()); if (i >= 0) fake.plans[i] = p; else fake.plans.push(p);
+    fake.plans.sort((a, b) => a.time.localeCompare(b.time)); return '✓ додав у розклад «' + p.name + '»'; },
+  removePlan: n => { fake.plans = fake.plans.filter(x => x.name !== n); },
+  togglePlan: n => { const p = fake.plans.find(x => x.name === n); if (p) p.on = !p.on; return p && p.on; },
+  runPlan: n => { const p = fake.plans.find(x => x.name === n); if (p) fake.log.unshift({ t: Date.now(), title: '⏰ ' + n + ' · ' + p.time + ' — спроба з планшета', ok: true, lines: p.actions.map(a => '✓ ' + actText(a)) }); }
 };
 
 function ago(t) {
@@ -243,6 +344,7 @@ function render() {
       : `<div class="empty">Тут з'являтимуться команди.<br>Спробуйте написати Claude: <q>розбуди планшет і скажи «привіт»</q></div>`;
     if (fresh) { orb.classList.remove('flash'); void orb.offsetWidth; orb.classList.add('flash'); }
   }
+  renderPlans();
   const m = P.takeMessage(); if (m) { $('msgText').textContent = m; $('msg').hidden = false; }
   const f = P.takeFind ? P.takeFind() : ''; if (f) startFind(f);
   if (P.findOver && P.findOver()) endFind();
@@ -275,8 +377,121 @@ $('btnDiary').onclick = () => $('diary').classList.add('open');
 $('closeDiary').onclick = () => $('diary').classList.remove('open');
 $('diaryList').innerHTML = (window.CHANGELOG || []).slice().sort((a, b) => b.day - a.day)
   .map(e => `<div class="d-e"><span class="d">ДЕНЬ ${e.day} · ${e.date.split('-').reverse().join('.')}</span><b>${esc(e.title)}</b><p>${esc(e.text)}</p></div>`).join('');
+
+// ---------- «Розклад» ----------
+const APPS = { 'ua.nebo.vikno': 'Вікно', 'ua.nebo.pisok': 'Пісочницю', 'ua.nebo.kvartyra': 'Квартиру', 'ua.nebo.ebru': 'Ебру',
+  'ua.nebo.widget': 'Небо', 'ua.nebo.svitanok': 'Світанок', 'ua.nebo.akvarium': 'Акваріум', 'ua.nebo.honchar': 'Гончар',
+  'ua.nebo.struny': 'Струни', 'ua.nebo.ruina': 'Руйнівник', 'ua.nebo.doroha': 'Дорогу', 'YouTube': 'YouTube' };
+const DN = ['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'нд'];
+function actText(a) {
+  switch (a.do) {
+    case 'wake': return 'розбудити';
+    case 'open': return 'відкрити ' + (APPS[a.app] || a.app);
+    case 'say': return 'сказати «' + a.text + '»';
+    case 'show': return 'напис «' + a.text + '»';
+    case 'volume': return 'гучність ' + a.level + '%';
+    case 'brightness': return 'яскравість ' + (a.level === 'auto' ? 'авто' : a.level + '%');
+    case 'torch': return a.mode === 'off' ? 'погасити ліхтарик' : a.mode === 'blink' ? 'блимнути' : 'ліхтарик';
+    case 'awake': return a.minutes > 0 ? 'не гасити ' + a.minutes + ' хв' : 'гасити як звичайно';
+    case 'find': return 'дзвонити';
+    case 'home': return 'на головний';
+    case 'url': return 'посилання';
+    case 'wait': return 'пауза';
+    default: return a.do;
+  }
+}
+const mins = t => { const [h, m] = (t || '').split(':').map(Number); return h * 60 + m; };
+function nextRun(p) {
+  if (!p.on) return 'на паузі';
+  const now = new Date(), today = now.toISOString().slice(0, 10), nm = now.getHours() * 60 + now.getMinutes(), m = mins(p.time);
+  const iso = d => { const x = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return x.toISOString().slice(0, 10); };
+  for (let k = 0; k < 8; k++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k), ds = iso(d), dow = (d.getDay() + 6) % 7;
+    const ok = p.date ? p.date === ds : (p.days || '1111111')[dow] === '1';
+    if (!ok || (k === 0 && (nm > m || p.last === iso(now)))) continue;
+    if (k === 0) { const left = m - nm; return left <= 0 ? 'зараз' : left < 60 ? 'через ' + left + ' хв' : 'сьогодні'; }
+    return k === 1 ? 'завтра' : DN[dow] === 'нд' || DN[dow] === 'сб' ? 'у ' + ({ сб: 'суботу', нд: 'неділю' })[DN[dow]] : ({ пн: 'у понеділок', вт: 'у вівторок', ср: 'у середу', чт: 'у четвер', пт: 'у пʼятницю' })[DN[dow]];
+  }
+  return p.date ? 'вже минуло' : '';
+}
+let lastPlans = '';
+function renderPlans(force) {
+  const raw = P.plans ? P.plans() : '[]';
+  const key = raw + '|' + Math.floor(Date.now() / 60000);
+  if (!force && key === lastPlans) return; lastPlans = key;
+  let list = []; try { list = JSON.parse(raw); } catch (e) {}
+  $('plans').innerHTML = list.length ? list.map((p, i) => {
+    const days = p.date ? `<span style="font-size:12px;color:#ffd27a">${esc(p.date.split('-').reverse().join('.'))} · один раз</span>`
+      : DN.map((d, j) => `<i class="${(p.days || '')[j] === '1' ? 'y' : ''}">${d}</i>`).join('');
+    return `<div class="plan${p.on ? '' : ' off'}" data-i="${i}">
+      <div class="tm">${esc(p.time)}</div>
+      <div><div class="nm">${esc(p.name)} <small>${esc(nextRun(p))}</small></div><div class="days">${days}</div></div>
+      <div class="what">${esc((p.actions || []).map(actText).join(' · '))}</div>
+      <div class="acts"><button class="ib" data-run title="Виконати зараз" aria-label="Виконати зараз">▶</button>
+        <button class="ib" data-edit title="Змінити" aria-label="Змінити">✎</button>
+        <button class="tog" role="switch" data-tog aria-checked="${p.on ? 'true' : 'false'}" aria-label="Увімкнено"></button></div></div>`;
+  }).join('') : `<div class="sched-empty">Поки порожньо. Натисніть «+ Додати» або напишіть Claude:<br><q>щобудня о 7:00 розбуди планшет і відкрий Вікно</q></div>`;
+  $('plans').querySelectorAll('.plan').forEach(el => {
+    const p = list[+el.dataset.i];
+    el.querySelector('[data-tog]').onclick = () => { P.togglePlan(p.name); renderPlans(true); };
+    el.querySelector('[data-run]').onclick = () => { P.runPlan(p.name); toast('Виконую «' + p.name + '»…'); setTimeout(render, 700); };
+    el.querySelector('[data-edit]').onclick = () => openSheet(p);
+  });
+}
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+
+let fDays = '1111100', editing = null;
+function paintDays() {
+  $('fDays').innerHTML = DN.map((d, j) => `<button type="button" class="${fDays[j] === '1' ? 'y' : ''}" data-j="${j}">${d}</button>`).join('');
+  $('fDays').querySelectorAll('button').forEach(b => b.onclick = () => { const a = fDays.split(''); a[b.dataset.j] = a[b.dataset.j] === '1' ? '0' : '1'; fDays = a.join(''); paintDays(); });
+}
+document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { fDays = b.dataset.d; paintDays(); });
+$('fApp').innerHTML = Object.entries(APPS).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
+$('fBright').oninput = () => { $('oBright').textContent = $('fBright').value + '%'; $('cBright').checked = true; };
+['fSay', 'fShow'].forEach(id => $(id).oninput = () => { $(id === 'fSay' ? 'cSay' : 'cShow').checked = !!$(id).value.trim(); });
+$('fApp').onchange = () => $('cOpen').checked = true;
+function openSheet(p) {
+  editing = p || null;
+  $('sheetTitle').textContent = p ? 'Змінити розклад' : 'Новий розклад';
+  $('fErr').textContent = '';
+  const acts = p ? p.actions || [] : [{ do: 'wake' }, { do: 'open', app: 'ua.nebo.vikno' }];
+  const get = d => acts.find(a => a.do === d);
+  $('fTime').value = p ? p.time : '07:30'; $('fName').value = p ? p.name : '';
+  fDays = p && !p.date ? p.days : '1111100'; paintDays();
+  $('cWake').checked = !!get('wake');
+  const br = get('brightness'); $('cBright').checked = !!br; $('fBright').value = br && br.level !== 'auto' ? br.level : 60; $('oBright').textContent = $('fBright').value + '%';
+  const op = get('open'); $('cOpen').checked = !!op;
+  if (op && !APPS[op.app]) { APPS[op.app] = op.app; $('fApp').insertAdjacentHTML('beforeend', `<option value="${esc(op.app)}">${esc(op.app)}</option>`); }
+  $('fApp').value = op ? op.app : 'ua.nebo.vikno';
+  const sy = get('say'); $('cSay').checked = !!sy; $('fSay').value = sy ? sy.text : '';
+  const sh = get('show'); $('cShow').checked = !!sh; $('fShow').value = sh ? sh.text : '';
+  $('sheet').hidden = false;
+}
+$('btnAdd').onclick = () => openSheet(null);
+$('fCancel').onclick = () => $('sheet').hidden = true;
+$('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = true; };
+$('planForm').onsubmit = e => {
+  e.preventDefault();
+  const actions = [];
+  if ($('cWake').checked) actions.push({ do: 'wake' });
+  if ($('cBright').checked) actions.push({ do: 'brightness', level: String($('fBright').value) });
+  if ($('cOpen').checked) actions.push({ do: 'open', app: $('fApp').value });
+  if ($('cSay').checked && $('fSay').value.trim()) actions.push({ do: 'say', text: $('fSay').value.trim() });
+  if ($('cShow').checked && $('fShow').value.trim()) actions.push({ do: 'show', text: $('fShow').value.trim() });
+  // keep anything Claude added that this simple editor can't show (volume, torch…)
+  if (editing) (editing.actions || []).forEach(a => { if (!['wake', 'brightness', 'open', 'say', 'show'].includes(a.do)) actions.push(a); });
+  if (!$('fTime').value) return $('fErr').textContent = 'Вкажіть час';
+  if (!fDays.includes('1')) return $('fErr').textContent = 'Оберіть хоча б один день';
+  if (!actions.length) return $('fErr').textContent = 'Позначте, що зробити';
+  const name = $('fName').value.trim() || $('fTime').value;
+  if (editing && editing.name.toLowerCase() !== name.toLowerCase()) P.removePlan(editing.name);
+  const line = P.addPlan(JSON.stringify({ name, time: $('fTime').value, days: fDays, actions }));
+  if (String(line).startsWith('✗')) return $('fErr').textContent = String(line).slice(2);
+  $('sheet').hidden = true; renderPlans(true); toast('Збережено: «' + name + '» о ' + $('fTime').value);
+};
 const v = P.version(); if (v) $('ver').textContent = 'Версія ' + v + ' · Лабораторія Claude';
 render(); setInterval(render, 1500);
+if (qs.get('edit')) openSheet(qs.get('edit') === 'new' ? null : JSON.parse(P.plans())[0]);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 </script>
 </body>

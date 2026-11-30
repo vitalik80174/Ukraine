@@ -17,6 +17,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.time.Instant;
+import java.util.List;
 
 /**
  * Stays running (with a small permanent notification) and checks every few seconds whether Claude
@@ -88,6 +89,13 @@ public class PultService extends Service {
                 } catch (Exception ignored) {}
             }).start();
         }
+        if (intent != null && "plan".equals(intent.getAction())) {
+            String name = intent.getStringExtra("name");
+            new Thread(() -> {
+                JSONObject p = Plans.get(this, name == null ? "" : name);
+                if (p != null) runPlan(p, " — спроба з планшета");
+            }).start();
+        }
         return START_STICKY;
     }
 
@@ -111,6 +119,12 @@ public class PultService extends Service {
                 status = "Немає зв'язку з GitHub — пробую ще";
                 pause = 15000;
             }
+            // «Розклад» works without internet: checked on every pass, online or not
+            try {
+                List<JSONObject> due = Plans.due(this);
+                for (JSONObject plan : due) runPlan(plan, "");
+                if (!due.isEmpty()) pause = Math.min(pause, 3000);
+            } catch (Exception ignored) {}
             try { Thread.sleep(pause); } catch (InterruptedException e) { break; }
         }
     }
@@ -134,6 +148,14 @@ public class PultService extends Service {
             return;
         }
         execute(cmd, title);
+    }
+
+    private void runPlan(JSONObject plan, String suffix) {
+        try {
+            JSONObject cmd = new JSONObject();
+            cmd.put("actions", plan.optJSONArray("actions"));
+            execute(cmd, "⏰ " + plan.optString("name") + " · " + plan.optString("time") + suffix);
+        } catch (Exception ignored) {}
     }
 
     private synchronized void execute(JSONObject cmd, String title) {

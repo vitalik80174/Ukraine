@@ -10,7 +10,14 @@ Actions: wake | open:<package or app name> | url:<https://…> | volume:<0-100> 
          | home | awake:<minutes, 0 = stop> | wait:<ms>
          | brightness:<0-100|auto> | torch:on | torch:on:<minutes> | torch:off | torch:blink[:<times>]
          | find | find:<seconds> | find:<seconds>:<text>   («Знайди планшет»: будильник + ліхтарик + «Я тут!»)
+         | unschedule:<name>  (unschedule:* — очистити весь розклад)
 The tablet skips commands older than 10 minutes, so send them right when needed.
+
+«Розклад» — те саме, але планшет виконуватиме сам у вказаний час (навіть без інтернету):
+  python3 tools/pult.py "Ранок" --at 07:00 --days будні wake open:ua.nebo.vikno 'say:Доброго ранку!'
+  python3 tools/pult.py "Нагадування" --at 18:30 --date 2026-12-01 'show:Забрати посилку'
+  --days: щодня (типово) | будні | вихідні | 1-5 | пн,ср,пт ;  --date РРРР-ММ-ДД — один раз.
+  Розклад із такою ж назвою замінюється. Назва — перший аргумент.
 """
 import json, subprocess, sys, tempfile, uuid, os
 from datetime import datetime, timezone
@@ -27,6 +34,7 @@ def parse(tok):
     if k == "wait": return {"do": "wait", "ms": int(v)}
     if k == "open": return {"do": "open", "app": v}
     if k == "url": return {"do": "url", "url": v}
+    if k == "unschedule": return {"do": "unschedule", "name": v}
     if k == "brightness": return {"do": "brightness", "level": v}
     if k == "find":
         secs, _, text = v.partition(":")
@@ -43,7 +51,20 @@ def parse(tok):
 def main():
     if len(sys.argv) < 3: raise SystemExit(__doc__)
     title = sys.argv[1]
-    actions = json.loads(sys.argv[3]) if sys.argv[2] == "--json" else [parse(t) for t in sys.argv[2:]]
+    args = sys.argv[2:]
+    plan = {}
+    while args and args[0] in ("--at", "--days", "--date"):
+        if len(args) < 2: raise SystemExit(f"{args[0]}: бракує значення")
+        plan[args[0][2:]] = args[1]; args = args[2:]
+    if not args: raise SystemExit(__doc__)
+    actions = json.loads(args[1]) if args[0] == "--json" else [parse(t) for t in args]
+    if plan:
+        if "at" not in plan: raise SystemExit("для розкладу потрібен --at ГГ:ХХ")
+        p = {"do": "schedule", "name": title, "time": plan["at"], "actions": actions}
+        if "days" in plan: p["days"] = plan["days"]
+        if "date" in plan: p["date"] = plan["date"]
+        actions = [p]
+        title = f"Розклад: {title} о {plan['at']}"
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     cmd = {"id": now + "-" + uuid.uuid4().hex[:6], "sent": now, "say": title, "actions": actions}
     body = json.dumps(cmd, ensure_ascii=False, indent=1) + "\n"

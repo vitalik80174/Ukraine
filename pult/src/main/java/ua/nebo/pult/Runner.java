@@ -95,6 +95,8 @@ final class Runner {
             case "brightness": return brightness(a.optString("level", "50"));
             case "torch": return torch(a.optString("mode", "on"), a.optInt("minutes", 0), a.optInt("times", 3));
             case "find": return find(a.optInt("seconds", 30), a.optString("text", ""));
+            case "schedule": return Plans.put(ctx, a);
+            case "unschedule": return Plans.remove(ctx, a.optString("name", "*"));
             case "wait": Thread.sleep(Math.max(0, Math.min(30000, a.optLong("ms", 1000)))); return "· пауза " + a.optLong("ms", 1000) + " мс";
             default: return "✗ не знаю дії «" + a.optString("do") + "»";
         }

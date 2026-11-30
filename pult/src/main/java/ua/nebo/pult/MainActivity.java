@@ -150,6 +150,31 @@ public class MainActivity extends Activity {
         public void stopFind() { Runner.stopFind = true; }
 
         @JavascriptInterface
+        public String plans() { return Plans.json(MainActivity.this); }
+
+        /** Plan from the on-tablet editor: same JSON as the «schedule» action. Returns the journal-style line. */
+        @JavascriptInterface
+        public String addPlan(String json) {
+            try {
+                String line = Plans.put(MainActivity.this, new JSONObject(json));
+                Journal.add(MainActivity.this, "Розклад змінено на планшеті", new org.json.JSONArray().put(line), !line.startsWith("✗"));
+                return line;
+            } catch (Exception e) { return "✗ " + e.getMessage(); }
+        }
+
+        @JavascriptInterface
+        public void removePlan(String name) { Plans.remove(MainActivity.this, name); }
+
+        @JavascriptInterface
+        public boolean togglePlan(String name) { return Plans.toggle(MainActivity.this, name); }
+
+        @JavascriptInterface
+        public void runPlan(String name) {
+            Intent i = new Intent(MainActivity.this, PultService.class).setAction("plan").putExtra("name", name);
+            try { startService(i); } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
         public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
             catch (Exception e) { return ""; }
