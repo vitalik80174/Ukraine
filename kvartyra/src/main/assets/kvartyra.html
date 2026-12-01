@@ -47,6 +47,13 @@ body.night{background:#0e1222}
 .tapebar button{border:1px solid var(--line);background:rgba(255,255,255,.6);border-radius:999px;padding:7px 13px;font:600 12.5px var(--f)}
 .tapebar button.dk{background:var(--fg);color:#fff;border-color:var(--fg)}
 body.walking .tapebar{bottom:auto;top:max(116px,calc(env(safe-area-inset-top) + 106px))}
+.tapebar .tk{display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(0,0,0,.06);flex:none}
+.tapebar .tk button{border:0;background:none;border-radius:999px;padding:6px 12px;font:600 12.5px var(--f);color:var(--dim)}
+.tapebar .tk button.on{background:var(--fg);color:#fff}
+.tag.tape.area{background:#f3c623;color:#1e2128;border-color:#1e2128;padding:5px 11px}
+.tag.tape.area b{font:800 17px/1.1 var(--f)}
+.tag.tape.area small{color:rgba(30,33,40,.75)}
+.tag.tape.edge{padding:1px 6px;border-width:1px;border-radius:6px;font:600 10.5px/1.3 var(--f);background:rgba(30,33,40,.82)}
 body.taping .hint{display:none}
 .paintbar{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(760px,calc(100vw - 32px));padding:8px 8px 10px;border-radius:22px;display:flex;flex-direction:column;gap:8px;font-size:13.5px}
 .paintbar .prow{display:flex;align-items:center;gap:8px}
@@ -156,7 +163,7 @@ body.walking .side::-webkit-scrollbar{display:none}
 <div class="joy" id="joy" hidden><i id="knob"></i></div>
 <canvas class="minimap glass" id="minimap" hidden></canvas>
 <div class="tip glass" id="tip" hidden></div>
-<div class="tapebar glass" id="tapebar" hidden><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><circle cx="9" cy="12" r="2.2"/><path d="M15 15h6v3h-6"/></svg><span id="tapeMsg"></span><button id="tapeUndo">Назад</button><button id="tapeClear">Стерти все</button><button id="tapeDone" class="dk">Готово</button></div>
+<div class="tapebar glass" id="tapebar" hidden><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><circle cx="9" cy="12" r="2.2"/><path d="M15 15h6v3h-6"/></svg><span class="ptabs tk"><button data-tk="line">Відстань</button><button data-tk="area">Площа</button></span><span id="tapeMsg"></span><button id="tapeClose" hidden>Замкнути</button><button id="tapeUndo">Назад</button><button id="tapeClear">Стерти все</button><button id="tapeDone" class="dk">Готово</button></div>
 <div class="paintbar glass" id="paintbar" hidden>
   <div class="prow"><div class="ptabs"><button data-pt="walls">Стіни</button><button data-pt="floors">Підлога</button></div><span id="paintMsg"></span><button id="paintReset">Скинути все</button><button id="paintDone" class="dk">Готово</button></div>
   <div class="swr" id="paintSw"></div>

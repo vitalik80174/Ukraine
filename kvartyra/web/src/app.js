@@ -1025,6 +1025,10 @@ const tapeEndMat = new THREE.MeshBasicMaterial({ color: 0xc9733a });
 const tapeGhostMat = new THREE.MeshBasicMaterial({ color: 0xc9733a, transparent: true, opacity: 0.35, depthTest: false });
 const tapeDotGeo = new THREE.SphereGeometry(1, 16, 10), tapeCylGeo = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true);
 let tapeOn = false, tapeA = null, tapes = []; // tapes: [{ a: [x,y,z], b: [x,y,z] }]
+// area: tap the corners of any patch of floor → its area in m² and perimeter. areas: [[[x,z],…], …]; areaPts — the one being drawn
+const AREA_KEY = 'area.' + LAYOUT;
+let tapeKind = Q.get('tmode') || store.get('tapeKind', 'line'), areas = [], areaPts = [];
+const areaFillMat = new THREE.MeshBasicMaterial({ color: 0xf3c623, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 const tapeViews = []; // { g, el, mid }
 const cm = v => Math.round(v * 100);
 function tapeTargets() {
@@ -1075,7 +1079,72 @@ function tapeMesh(a, b, ghost) {
   for (const p of (L > 0.005 ? [a, b] : [a])) { const d = new THREE.Mesh(tapeDotGeo, tapeEndMat); d.scale.setScalar(r * 2.4); d.position.copy(p); d.renderOrder = 21; g.add(d); }
   return g;
 }
-function disposeView(v) { v.g.traverse(o => { if (o.material && o.material !== tapeEndMat && o.material !== tapeGhostMat) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); tapeG.remove(v.g); v.el && v.el.remove(); }
+function disposeView(v) {
+  v.g.traverse(o => {
+    if (o.geometry && o.geometry !== tapeDotGeo && o.geometry !== tapeCylGeo) o.geometry.dispose();
+    if (o.material && o.material !== tapeEndMat && o.material !== tapeGhostMat && o.material !== areaFillMat) { o.material.map && o.material.map.dispose(); o.material.dispose(); }
+  });
+  tapeG.remove(v.g); v.el && v.el.remove();
+}
+const m2 = v => v.toFixed(2).replace('.', ','), mtr = v => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
+function polyArea(pts) { let s = 0; for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; s += x1 * z2 - x2 * z1; } return Math.abs(s) / 2; }
+function polyPerim(pts, closed) { let s = 0; for (let i = 0; i < pts.length - (closed ? 0 : 1); i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length]; s += Math.hypot(x2 - x1, z2 - z1); } return s; }
+function polyCenter(pts) { // area centroid (falls back to the average for tiny shapes)
+  let A = 0, cx = 0, cz = 0;
+  for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length], c = x1 * z2 - x2 * z1; A += c; cx += (x1 + x2) * c; cz += (z1 + z2) * c; }
+  if (Math.abs(A) < 1e-4) return pts.reduce((s, p) => [s[0] + p[0] / pts.length, s[1] + p[1] / pts.length], [0, 0]);
+  return [cx / (3 * A), cz / (3 * A)];
+}
+const AY = 0.03; // the outline lies just above the floor
+const av = ([x, z]) => new THREE.Vector3(x, AY, z);
+function areaViews(pts, closed) { // the yellow patch, its tape outline, side lengths and the big label
+  const g = new THREE.Group(), out = [];
+  if (closed && pts.length >= 3) {
+    const sh = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+    const f = new THREE.Mesh(new THREE.ShapeGeometry(sh), areaFillMat); f.rotation.x = -Math.PI / 2; f.position.y = AY - 0.008; f.renderOrder = 19; g.add(f);
+  }
+  const n = closed ? pts.length : pts.length - 1;
+  for (let i = 0; i < n; i++) {
+    const a = av(pts[i]), b = av(pts[(i + 1) % pts.length]);
+    g.add(tapeMesh(a, b, !closed));
+    if (closed && a.distanceTo(b) > 0.3) { const el = document.createElement('div'); el.className = 'tag tape edge'; el.textContent = `${cm(a.distanceTo(b))}`; $('tags').appendChild(el); out.push({ g: new THREE.Group(), el, mid: a.clone().lerp(b, 0.5) }); }
+  }
+  if (!closed) for (const p of pts) g.add(tapeMesh(av(p), av(p), true));
+  let el = null;
+  if (closed) {
+    el = document.createElement('div'); el.className = 'tag tape area';
+    el.innerHTML = `<b>${m2(polyArea(pts))} м²</b><small>периметр ${mtr(polyPerim(pts, true))} м</small>`; $('tags').appendChild(el);
+  }
+  const [cx, cz] = closed ? polyCenter(pts) : pts[pts.length - 1];
+  out.unshift({ g, el, mid: new THREE.Vector3(cx, AY + 0.05, cz) });
+  return out;
+}
+let snapPts = null;
+function areaSnap(x, z, prev) { // corners of the rooms pull the finger in; otherwise a side nearly along a wall becomes exactly straight
+  if (!snapPts) { snapPts = []; for (const r of P.rooms) for (const [x1, z1, x2, z2] of r.rects) snapPts.push([x1, z1], [x2, z1], [x1, z2], [x2, z2]); }
+  const R = mode === 'walk' ? 0.12 : 0.2;
+  let best = null, bd = R;
+  for (const c of snapPts) { const d = Math.hypot(c[0] - x, c[1] - z); if (d < bd) { bd = d; best = c; } }
+  if (best) return [best[0], best[1]];
+  if (prev) { const dx = x - prev[0], dz = z - prev[1], L = Math.hypot(dx, dz), k = Math.cos(THREE.MathUtils.degToRad(7));
+    if (L > 0.01 && Math.abs(dx) / L > k) return [x, prev[1]];
+    if (L > 0.01 && Math.abs(dz) / L > k) return [prev[0], z]; }
+  return [x, z];
+}
+function areaTap(x, y) {
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const q = new THREE.Vector3(); if (!ray.ray.intersectPlane(floorPlane, q) || q.distanceTo(camera.position) > 40) return;
+  const first = areaPts[0];
+  if (areaPts.length >= 3 && Math.hypot(q.x - first[0], q.z - first[1]) < (mode === 'walk' ? 0.2 : 0.3)) { closeArea(); return; }
+  const p = areaSnap(q.x, q.z, areaPts[areaPts.length - 1]).map(v => +v.toFixed(3));
+  const last = areaPts[areaPts.length - 1]; if (last && Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.03) return;
+  areaPts.push(p); rebuildTape();
+}
+function closeArea() {
+  if (areaPts.length >= 3 && polyArea(areaPts) > 0.01) { areas.push(areaPts); if (areas.length > 8) areas.shift(); }
+  areaPts = []; rebuildTape();
+}
+function setTapeKind(k) { tapeKind = k; tapeA = null; areaPts = []; store.set('tapeKind', k); rebuildTape(); }
 function rebuildTape() {
   while (tapeViews.length) disposeView(tapeViews.pop());
   for (const t of tapes) {
@@ -1083,10 +1152,13 @@ function rebuildTape() {
     const el = document.createElement('div'); el.className = 'tag tape'; el.innerHTML = tapeHtml(a, b); $('tags').appendChild(el);
     tapeViews.push({ g: tapeMesh(a, b), el, mid: a.clone().lerp(b, 0.5) }); tapeG.add(tapeViews[tapeViews.length - 1].g);
   }
+  for (const a of areas) for (const v of areaViews(a, true)) { tapeG.add(v.g); tapeViews.push(v); }
+  if (areaPts.length) for (const v of areaViews(areaPts, false)) { tapeG.add(v.g); tapeViews.push(v); }
   if (tapeA) { const v = { g: tapeMesh(tapeA, tapeA, true), el: null, mid: tapeA }; tapeG.add(v.g); tapeViews.push(v); }
-  store.set(TAPE_KEY, tapes); tapeBar(); invalidate();
+  store.set(TAPE_KEY, tapes); store.set(AREA_KEY, areas); tapeBar(); invalidate();
 }
 function tapeTap(x, y) {
+  if (tapeKind === 'area') { areaTap(x, y); return; }
   const p = tapePick(x, y); if (!p) return;
   if (mode === 'plan') p.y = 0.015; // seen from above, everything is measured along the floor
   if (!tapeA) { tapeA = p; }
@@ -1095,17 +1167,26 @@ function tapeTap(x, y) {
 }
 function tapeBar() {
   const bar = $('tapebar'); bar.hidden = !tapeOn; if (!tapeOn) return;
+  $('tapebar').querySelectorAll('[data-tk]').forEach(b => b.classList.toggle('on', b.dataset.tk === tapeKind));
+  $('tapeClear').hidden = tapes.length + areas.length < 2; $('tapeClose').hidden = !(tapeKind === 'area' && areaPts.length >= 3);
+  if (tapeKind === 'area') {
+    const la = areas[areas.length - 1], n = areaPts.length;
+    $('tapeMsg').innerHTML = n >= 3 ? `Уже <b>${m2(polyArea(areaPts))} м²</b> · торкніться першої точки, щоб замкнути` :
+      n ? `Точок: ${n} · торкайтеся <b>наступних кутів</b>` :
+      la ? `Остання площа: <b>${m2(polyArea(la))} м²</b> · обведіть ще` : 'Торкайтеся <b>кутів</b> на підлозі — обведіть ділянку';
+    $('tapeUndo').hidden = !areas.length && !n; return;
+  }
   const last = tapes[tapes.length - 1];
   $('tapeMsg').innerHTML = tapeA ? 'Тепер торкніться <b>другої точки</b>' : last ? `Останній вимір: <b>${cm(new THREE.Vector3(...last.a).distanceTo(new THREE.Vector3(...last.b)))} см</b> · торкніться, щоб міряти ще` : 'Торкніться <b>першої точки</b> — стіни, підлоги чи меблів';
-  $('tapeUndo').hidden = !tapes.length && !tapeA; $('tapeClear').hidden = tapes.length < 2;
+  $('tapeUndo').hidden = !tapes.length && !tapeA;
 }
 function setTape(on) {
   if (on && paintOn) setPaint(false);
-  tapeOn = on; $('bTape').classList.toggle('on', on); if (!on) tapeA = null; hideTip(); rebuildTape();
+  tapeOn = on; $('bTape').classList.toggle('on', on); if (!on) { tapeA = null; if (areaPts.length >= 3) closeArea(); areaPts = []; } hideTip(); rebuildTape();
   document.body.classList.toggle('taping', on);
 }
 function drawTape() {
-  const show = tapeOn || tapes.length; tapeG.visible = !!show;
+  const show = tapeOn || tapes.length || areas.length; tapeG.visible = !!show;
   const placed = []; // labels that would overlap are nudged apart (the newest stays where it belongs)
   for (let i = tapeViews.length - 1; i >= 0; i--) { const v = tapeViews[i];
     if (!v.el) continue;
@@ -1127,10 +1208,23 @@ function drawTape() {
   }
 }
 $('bTape').addEventListener('click', () => setTape(!tapeOn));
-$('tapeUndo').addEventListener('click', () => { if (tapeA) tapeA = null; else tapes.pop(); rebuildTape(); });
-$('tapeClear').addEventListener('click', () => { tapes = []; tapeA = null; rebuildTape(); });
+$('tapeUndo').addEventListener('click', () => {
+  if (tapeKind === 'area') { if (areaPts.length) areaPts.pop(); else areas.pop(); }
+  else if (tapeA) tapeA = null; else tapes.pop();
+  rebuildTape();
+});
+$('tapeClose').addEventListener('click', closeArea);
+$('tapebar').querySelectorAll('[data-tk]').forEach(b => b.addEventListener('click', () => setTapeKind(b.dataset.tk)));
+$('tapeClear').addEventListener('click', () => { tapes = []; tapeA = null; areas = []; areaPts = []; rebuildTape(); });
 $('tapeDone').addEventListener('click', () => setTape(false));
 try { tapes = (store.get(TAPE_KEY, []) || []).filter(t => t && t.a && t.b && t.a.length === 3 && t.b.length === 3); } catch (e) { tapes = []; }
+const okPoly = a => Array.isArray(a) && a.length >= 3 && a.every(p => Array.isArray(p) && p.length === 2 && p.every(isFinite));
+try { areas = (store.get(AREA_KEY, []) || []).filter(okPoly); } catch (e) { areas = []; }
+if (Q.get('area')) { // test hook: ?area=x,z,x,z,…;…  (&apts=x,z,… — a shape still being drawn)
+  areas = Q.get('area').split(';').map(s => { const n = s.split(',').map(Number), o = []; for (let i = 0; i + 1 < n.length; i += 2) o.push([n[i], n[i + 1]]); return o; }).filter(okPoly);
+}
+if (Q.get('apts')) { const n = Q.get('apts').split(',').map(Number); for (let i = 0; i + 1 < n.length; i += 2) if (isFinite(n[i]) && isFinite(n[i + 1])) areaPts.push([n[i], n[i + 1]]); }
+if (tapeKind !== 'area') tapeKind = 'line';
 if (Q.get('tape')) { // test hook: ?tape=x,y,z,x,y,z;… 
   tapes = Q.get('tape').split(';').map(s => s.split(',').map(Number)).filter(n => n.length === 6 && n.every(isFinite)).map(n => ({ a: n.slice(0, 3), b: n.slice(3) }));
 }
@@ -1356,4 +1450,4 @@ const idle = t => t - lastTouch > 8000;
 setQuality(quality, true);
 requestAnimationFrame(loop);
 setInterval(() => store.set('yaw', orbit.yaw), 5000);
-window.__kv = { setTape, tapes: () => tapes, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
+window.__kv = { setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
