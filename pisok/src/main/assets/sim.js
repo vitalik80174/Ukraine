@@ -6,8 +6,8 @@ const E=0, SAND=1, WATER=2, STONE=3, FIRE=4, PLANT=5, LAVA=6, STEAM=7, SNOW=8, S
       POWDER=14, ICE=15, SALT=16, SALTWATER=17, ASH=18, SEED=19, WOOD=20, COAL=21, GAS=22, NITRO=23, CEMENT=24, CLONE=25,
       VOID=26, SPARK=27, ANT=28, FISH=29, FLOWER=30, HEATER=31, COOLER=32, CLOUD=33, BATTERY=34, LAMP=35, MERCURY=36,
       WETSAND=37, THERMITE=38, MOLTEN=39, CLAY=40, BRICK=41, BIRD=42, FIREFLY=43, MUSH=44, SPORE=45, MOTH=46, BAT=47,
-      HIVE=48, BEE=49, HONEY=50;
-const N=51;
+      HIVE=48, BEE=49, HONEY=50, WAX=51, LWAX=52, WICK=53, CFLAME=54;
+const N=55;
 // kind: p powder, l liquid, g gas, w wall (static, pressure-tight), s static (porous)
 const MAT=[];
 function def(id,name,kind,col,v,dens,cond,extra={}){ MAT[id]=Object.assign({id,name,kind,col,v,dens,cond,fill:.5,t0:null,ign:null},extra); }
@@ -62,6 +62,10 @@ def(BAT,"Кажан","p",[58,48,56],8,.5,.1,{fill:.015});
 def(HIVE,"Вулик","s",[226,166,62],10,9,.1,{fill:1,ign:240});
 def(BEE,"Бджола","p",[246,196,46],0,.5,.1,{fill:.02});
 def(HONEY,"Мед","l",[206,128,26],8,1.45,.2,{fill:.6});
+def(WAX,"Віск","w",[240,226,186],6,9,.1,{fill:1});
+def(LWAX,"Рідкий віск","l",[250,236,200],4,.9,.1,{fill:.6,t0:75,ign:300});
+def(WICK,"Гніт","s",[58,46,38],8,9,.3,{fill:1});
+def(CFLAME,"Полум'я свічки","g",[255,214,120],0,.2,0,{fill:.3});
 
 const tbl=(f)=>{ const a=new Array(N); for(let i=0;i<N;i++) a[i]=f(MAT[i]); return a; };
 const DENS=tbl(m=>m.dens), COND=tbl(m=>m.cond), KIND=tbl(m=>m.kind), IGN=tbl(m=>m.ign);
@@ -216,7 +220,7 @@ function cell(x,y){
         if (t===GAS){ conv(i,FIRE); L[i]=20; explode(x,y,.25); return; }
         if (t===SEED){ conv(i,ASH); return; }
         if (t===BIRD||t===FIREFLY||t===BAT){ conv(i,ASH); return; }
-        conv(i,FIRE); if (t===OIL) L[i]=110+rnd()*80; return;
+        conv(i,FIRE); if (t===OIL||t===LWAX) L[i]=110+rnd()*80; return;
       }
       switch(t){
         case SAND: if (H[i]>1100 && rnd()<.02){ conv(i,GLASS); break; } powder(i,x,y,t,.5); break;
@@ -266,6 +270,10 @@ function cell(x,y){
         case HIVE: hive(i,x,y); break;
         case BEE: bee(i,x,y); break;
         case HONEY: honey(i,x,y); break;
+        case WAX: if (H[i]>62 && rnd()<.03){ conv(i,LWAX); break; } H[i]+=(20-H[i])*.008; break;
+        case LWAX: lwax(i,x,y); break;
+        case WICK: wick(i,x,y); break;
+        case CFLAME: cflame(i,x,y); break;
       }
       if (pActive && MOVES[T[i]] && !M[i]) push(i,x,y,T[i]);
 }
@@ -510,6 +518,7 @@ function lightOf(i,t){
   switch(t){
     case LAMP: return L[i]?8:0;
     case FIRE: return 2.5;
+    case CFLAME: return 1.6;
     case LAVA: case MOLTEN: return 1.2;
     case WOOD: case COAL: return L[i]?2:0;
     case FIREFLY: return L[i]<FLY_FLASH?1.5:0;
@@ -604,7 +613,7 @@ function moth(i,x,y){
   const nx=x+mx, ny=y+my; if (outside(nx,ny)){ S[i]^=1; return; }
   const j=ny*GW+nx, u=T[j];
   if (u===E){ if (H[j]>80 && rnd()<.85){ S[i]^=1; return; } swap(i,j); }                          // they shy away from the heat… mostly
-  else if (u===FIRE && rnd()<.12){ conv(i,FIRE); L[i]=8; EV.fire++; }
+  else if ((u===FIRE||u===CFLAME) && rnd()<.12){ conv(i,FIRE); L[i]=8; EV.fire++; }
   else S[i]^=1;
 }
 
@@ -669,6 +678,7 @@ function batMove(i,x,y,mx,my){
 const HONEYLOADS=8;
 function beeSpawn(x,y){ const j=rnb(x,y); if (j>=0 && T[j]===E){ put(j,BEE); M[j]=1; beeCount++; } }
 function hive(i,x,y){
+  if (H[i]>65 && rnd()<.01){ const h=L[i]>=HONEYLOADS; conv(i, h?HONEY:LWAX); return; }    // a hive in the heat melts into wax and lets its honey run
   if (L[i]>=HONEYLOADS){ const cand=[[GX,GY],[PX,PY],[-PX,-PY]]; let done=false;
     for(const [dx,dy] of cand){ const nx=x+dx, ny=y+dy; if (outside(nx,ny)) continue; const j=ny*GW+nx;
       if (T[j]===E){ put(j,HONEY); H[j]=H[i]; M[j]=1; L[i]-=HONEYLOADS; done=true; break; } }
@@ -729,6 +739,79 @@ function bee(i,x,y){
 }
 
 /* ================= lightning ================= */
+/* ---- candles: wax melts near a burning wick, the wick drinks the liquid wax and slowly burns down ----
+   WICK: L — 0 when out, otherwise the fuel left at the burning tip. The tip is the wick cell with nothing of the wick "above" it.
+   CFLAME: a small steady flame that lives a few frames over the tip; it does not set the wax around it alight. */
+const isTip=(x,y)=>{ const ux=x-GX, uy=y-GY; return outside(ux,uy) || T[uy*GW+ux]!==WICK; };
+function lightWick(i,fuel){ if (T[i]===WICK && !L[i]){ L[i]=fuel||120; M[i]=1; } }
+function snuff(i,x,y){ L[i]=0; H[i]=Math.min(H[i],40);                                      // blown out: a thin wisp of smoke rises from the wick
+  for(let k=1;k<=3;k++){ const nx=x-GX*k, ny=y-GY*k; if (outside(nx,ny)) break; const j=ny*GW+nx; if (T[j]===CFLAME||T[j]===E){ put(j,SMOKE); L[j]=30+k*12; M[j]=1; } else break; } }
+function wick(i,x,y){
+  if (!L[i]){                                                                               // out: lights from heat, a flame, lava or a spark
+    if (!isTip(x,y)) return;
+    if (H[i]>180){ L[i]=120; return; }
+    for(const [dx,dy] of NB8){ const u=at(x+dx,y+dy); if ((u===FIRE||u===CFLAME||u===SPARK||u===LAVA||u===MOLTEN) && !outside(x+dx,y+dy) && rnd()<.2){ L[i]=120; return; } }
+    return; }
+  if (!isTip(x,y)){ L[i]=0; return; }
+  EV.fire+=.3; if (H[i]<140) H[i]=140;
+  for(const [dx,dy] of NB8){ const nx=x+dx, ny=y+dy; if (outside(nx,ny)) continue; const u=T[ny*GW+nx];
+    if ((u===WATER||u===SALTWATER||u===SNOW) && rnd()<.3){ snuff(i,x,y); EV.sizzle++; return; } }
+  // the flame melts a cup in the top of the candle: the inner wax turns liquid, the outer rim only now and then (that is how drips are born)
+  const row=(rnd()*9|0)-6, mx=x+GX*row, my=y+GY*row;
+  let a=0, b=0; for(let d=1;d<=6;d++){ const nx=mx-PX*d, ny=my-PY*d; if (outside(nx,ny)) break; const u=T[ny*GW+nx]; if (u===WAX||u===LWAX) a=d; else break; }
+  for(let d=1;d<=6;d++){ const nx=mx+PX*d, ny=my+PY*d; if (outside(nx,ny)) break; const u=T[ny*GW+nx]; if (u===WAX||u===LWAX) b=d; else break; }
+  for(let k=0;k<2;k++){ const d=-a+(rnd()*(a+b+1)|0); if (!d) continue; const nx=mx+PX*d, ny=my+PY*d, j=ny*GW+nx;
+    if (T[j]!==WAX) continue; const rim= (d===-a || d===b) && row>0;
+    if (rnd()<(rim?.002:.015)){ H[j]=78; conv(j,LWAX); } }
+  for(let k=0;k<2;k++){ const dx=(rnd()*7|0)-3, dy=(rnd()*5|0)-2, nx=x+dx, ny=y+dy;           // the wick drinks the melted wax
+    if (!outside(nx,ny) && T[ny*GW+nx]===LWAX && rnd()<.2){ const j=ny*GW+nx; T[j]=E; L[j]=0; M[j]=1; L[i]=Math.min(600,L[i]+40); } }
+  let waxBeside=0; for(const d of [-1,1]) for(let e=0;e<=1;e++){ const nx=x+PX*d+GX*e, ny=y+PY*d+GY*e; if (at(nx,ny)===WAX && !outside(nx,ny)) waxBeside++; }
+  const ux=x-GX, uy=y-GY;
+  if (!outside(ux,uy)){ const j=uy*GW+ux;
+    if (T[j]===E||T[j]===SMOKE){ put(j,CFLAME); L[j]=3+(rnd()*3|0); H[j]=300; M[j]=1; }
+    else if (T[j]===LWAX && rnd()<.25){ T[j]=E; L[i]=Math.min(600,L[i]+40); }             // drowning in wax: it fights back
+    const vx=ux-GX, vy=uy-GY;
+    if (!outside(vx,vy) && rnd()<.8){ const k=vy*GW+vx; if (T[k]===E||T[k]===CFLAME){ if (T[k]===E) put(k,CFLAME); L[k]=2+(rnd()*3|0); H[k]=300; M[k]=1;
+      const wx=vx-GX, wy=vy-GY; if (!outside(wx,wy) && rnd()<.4){ const q=wy*GW+wx; if (T[q]===E){ put(q,CFLAME); L[q]=1+(rnd()*2|0); H[q]=300; M[q]=1; } } } } }
+  if (--L[i]<=0 && waxBeside){ L[i]=30;                                                  // starving for wax: the flame bites into the wall beside it
+    const d=rnd()<.5?-1:1, e=rnd()*2|0, nx=x+PX*d+GX*e, ny=y+PY*d+GY*e; if (!outside(nx,ny) && T[ny*GW+nx]===WAX){ H[ny*GW+nx]=78; conv(ny*GW+nx,LWAX); } }
+  else if (L[i]<=0 || (!waxBeside && rnd()<.004)){                                                            // the burnt end falls away and the flame moves down the wick
+    const left=L[i]; T[i]=E; L[i]=0; H[i]=105; M[i]=1;
+    for(const d of [-1,1]){ const nx=x+GX+PX*d, ny=y+GY+PY*d; if (!outside(nx,ny) && T[ny*GW+nx]===WAX && rnd()<.5){ H[ny*GW+nx]=78; conv(ny*GW+nx,LWAX); } }
+    const dx=x+GX, dy=y+GY; if (!outside(dx,dy)){ const j=dy*GW+dx; if (T[j]===WICK){ L[j]=Math.max(40,left); H[j]=105; M[j]=1; } else { put(i,SMOKE); L[i]=40; } } }
+}
+function cflame(i,x,y){
+  if (--L[i]<=0 || L[i]>50){ T[i]=E; L[i]=0; H[i]=40; return; }
+  const j=rnb(x,y); if (j>=0){ const u=T[j];
+    if (IGN[u]!==null && u!==LWAX && u!==WICK) H[j]+=18;                                    // a candle can still light paper, wood or a moth's wings
+    if (u===WATER||u===SALTWATER){ T[i]=E; L[i]=0; return; } }
+  if (rnd()<.06){ const d=rnd()<.5?1:-1, nx=x+PX*d, ny=y+PY*d; if (!outside(nx,ny) && T[ny*GW+nx]===E) swap(i,ny*GW+nx); }   // a flicker
+}
+function lwax(i,x,y){
+  if (H[i]<55 && rnd()<.03){ conv(i,WAX); return; }                                        // drips harden on the side of the candle
+  H[i]+=(20-H[i])*.0025;
+  const dx=x+GX, dy=y+GY;
+  if (!outside(dx,dy) && T[dy*GW+dx]===E){                                                  // a drip clings to the wall it runs down
+    let cling=false; for(const d of [-1,1]){ const u=at(x+PX*d,y+PY*d); if (u===WAX||u===WICK) cling=true; }
+    if (cling){ if (rnd()<.25) swap(i,dy*GW+dx); else if (rnd()<.04) H[i]-=6; return; } }
+  if (rnd()<.4) flow(i,x,y,LWAX,1);
+}
+// a whole candle standing on whatever is below (x,y): w cells wide, h tall, the wick a little above the wax
+function candleAt(x,y,w,h,lit){
+  let bx=x, by=y; if (outside(bx,by)) return false;
+  if (T[by*GW+bx]!==E) return false;
+  for(let k=0;k<GH+GW;k++){ const nx=bx+GX, ny=by+GY; if (outside(nx,ny) || T[ny*GW+nx]!==E) break; bx=nx; by=ny; }
+  const half=w>>1;
+  for(let k=0;k<h+2;k++) for(let d=-half;d<=half;d++){
+    const cx=bx-GX*k+PX*d, cy=by-GY*k+PY*d; if (outside(cx,cy)) continue; const i=cy*GW+cx;
+    if (d===0){ if (k<h+2 && (T[i]===E||k<h)){ put(i,WICK); if (k===h+1 && lit) L[i]=200; } }
+    else if (k<h && T[i]===E){ put(i,WAX); if (k===h-1 && Math.abs(d)===half && rnd()<.5) T[i]=E; } }   // slightly rounded shoulders
+  return true;
+}
+function lightNear(x,y){ let best=-1, bd=99;                                                // light the closest wick under the finger
+  for(let dy=-4;dy<=4;dy++) for(let dx=-4;dx<=4;dx++){ const nx=x+dx, ny=y+dy; if (outside(nx,ny)) continue; const i=ny*GW+nx;
+    if (T[i]===WICK && isTip(nx,ny) && !L[i]){ const d=dx*dx+dy*dy; if (d<bd){ bd=d; best=i; } } }
+  if (best>=0){ L[best]=160; return true; } return false; }
 function lightning(cx,cy){ // a jagged bolt from the sky that homes in on the touched point and strikes the first solid thing
   let x=Math.max(0,Math.min(GW-1,cx+((rnd()-.5)*GW*.25|0))), y=0;
   while (y<GH){
@@ -926,4 +1009,15 @@ SCENES.apiary=function(){ sceneSky=0;
     if (!outside(x,y) && T[y*GW+x]===E){ const i=y*GW+x; if (rnd()<.22){ put(i,FLOWER); S[i]=3; } else put(i,PLANT); } }
   for(let k=0;k<20;k++){ const x=Math.round(GW*(.3+rnd()*.6)), y=ground(x)-8-(rnd()*16|0); if (y>0 && T[y*GW+x]===E) put(y*GW+x,BEE); }
   for(let k=0;k<5;k++){ const x=Math.round(GW*(.36+rnd()*.1)), y=ground(x)-1; if (T[y*GW+x]===E) put(y*GW+x,ANT); } };
+SCENES.candles=function(){ sceneSky=2;
+  floor(Math.round(GH*.08)); const g=GH-Math.round(GH*.08);
+  const ty=Math.round(GH*.66), x0=Math.round(GW*.12), x1=Math.round(GW*.88);                   // an old oak table
+  rect(x0,ty,x1,ty+3,WOOD); rect(x0+4,ty+3,x0+7,g,WOOD); rect(x1-7,ty+3,x1-4,g,WOOD);
+  rect(Math.round(GW*.03),Math.round(GH*.08),Math.round(GW*.06),g,BRICK);                      // a brick wall at the side
+  const dish=(cx,w)=>rect(cx-w,ty-1,cx+w+1,ty,METAL);
+  const cs=[[.2,5,26,1],[.27,3,14,1],[.36,7,34,1],[.47,5,20,0],[.58,3,10,1],[.66,7,22,1],[.76,5,30,1],[.83,3,16,1]];
+  for(const [fx,w,h,lit] of cs){ const cx=Math.round(GW*fx); dish(cx,(w>>1)+2); candleAt(cx,ty-3,w,Math.round(h*GH/160),!!lit); }
+  const hx=Math.round(GW*.92); rect(hx-4,ty-10,hx+3,ty,HIVE);                                    // a slab of honeycomb at the edge of the table
+  for(let k=0;k<26;k++){ const x=Math.round(GW*(.15+rnd()*.7)), y=Math.round(ty-30-rnd()*GH*.3); if (y>0 && T[y*GW+x]===E) put(y*GW+x,MOTH); } };
+SCENE_LIST.push(["candles","Свічки","Вечір при свічках: віск тане, стікає по боках і застигає патьоками. Одна свічка не горить — запаліть її, а «Вітром» можна задути"]);
 SCENE_LIST.push(["apiary","Пасіка","Бджоли літають на квіти по нектар і несуть його у вулики, а з вуликів крапає мед. Квіти, які відвідали бджоли, дають насіння"]);

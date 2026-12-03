@@ -105,6 +105,14 @@ function render(){
           case BAT:{ const hang=ROOF[T[i-GW*GY-GX]]&&!(S[i]&4); r=hang?104:34+s*6; g=hang?84:28+s*6; bl=hang?78:34+s*6; if (lit) nbuf[i]=hang?pack(34,28,30):pack(44,42,60); if (!hang && BATS.length<400) BATS.push(i); break; }
           case BEE:{ const st=(((tick>>1)+S[i])&3)===0; r=st?64:L[i]?255:248; g=st?44:L[i]?168:204; bl=st?20:L[i]?30:54; if (BEES.length<300) BEES.push(i); break; }
           case HIVE:{ const hx=(x+((((y/3)|0)&1)?2:0))&3, edge=hx===0||y%3===0, full=L[i]>2; r=(edge?166:full?242:224)+s*6; g=(edge?108:full?148:170)+s*6; bl=(edge?34:full?22:82)+s*4; break; }
+          case CFLAME:{ const core=T[i+GW*GY+GX]===WICK, f=.5+.5*Math.sin(tick*.5+S[i]);      // white-gold at the wick, orange at the tip
+            if (core){ r=255; g=246; bl=210; er=255; eg=230; eb=150; } else { r=255; g=lerp(150,205,f); bl=lerp(40,90,f); er=255; eg=150+f*40; eb=40; }
+            if (lit){ nbuf[i]=core?pack(120,110,80):pack(110,70,20); const k=(y>>1)*LW+(x>>1); LA[0][k]+=700; LA[1][k]+=520; LA[2][k]+=230; } break; }
+          case WICK:{ if (L[i]){ const f=.5+.5*Math.sin(tick*.4+S[i]); r=255; g=lerp(90,140,f); bl=40; er=230; eg=90; eb=20; } else if (T[i+PX+PY*GW]===WAX||T[i-PX-PY*GW]===WAX){ r=212+s*4; g=196+s*4; bl=158+s*4; } else { r=c[0]+s*v; g=c[1]+s*v; bl=c[2]+s*v; } break; }
+          case WAX: case LWAX:{ const warm=Math.max(0,Math.min(1,(H[i]-25)/45)), liq=t===LWAX;   // creamy, and amber-glossy where it is warm
+            r=c[0]+s*4; g=c[1]+s*4-warm*14; bl=c[2]+s*4-warm*40;
+            if (liq){ const w=Math.sin(tick*.06+x*.4+y*.3)*4; r+=w; g+=w; bl+=w; if (T[i-GW*GY-GX]===E){ r=255; g=Math.min(255,g+14); bl=Math.min(255,bl+20); } }
+            if (lit && warm>.2) nbuf[i]=pack(70*warm|0,46*warm|0,12*warm|0); break; }
           case BIRD:{ const up=((tick>>2)+S[i])&1; r=up?235:160; g=up?238:166; bl=up?245:180; break; }
           case HEATER:{ const f=.5+.5*Math.sin(tick*.05+x*.3); r=200+f*40; g=80+f*30; bl=40; er=120*f; eg=40*f; break; }
           case COOLER:{ r=c[0]+s*v; g=c[1]+s*v; bl=c[2]+s*v; break; }
@@ -170,10 +178,10 @@ function setSky(m,quiet){ skyMode=m; store.set("sky",m); skyCheck=0; buildTop();
 /* ================= palette ================= */
 const CATS=[
   {id:"powder",name:"Сипке",items:[SAND,WETSAND,CLAY,SALT,SNOW,ASH,COAL,POWDER,THERMITE]},
-  {id:"liquid",name:"Рідини",items:[WATER,SALTWATER,OIL,ACID,HONEY,LAVA,MERCURY,MOLTEN,NITRO,CEMENT]},
+  {id:"liquid",name:"Рідини",items:[WATER,SALTWATER,OIL,ACID,HONEY,LWAX,LAVA,MERCURY,MOLTEN,NITRO,CEMENT]},
   {id:"gas",name:"Гази",items:[STEAM,SMOKE,GAS,CLOUD]},
-  {id:"solid",name:"Тверде",items:[STONE,BRICK,METAL,GLASS,ICE,WOOD]},
-  {id:"energy",name:"Енергія",items:[FIRE,SPARK,"bolt",BATTERY,LAMP,HEATER,COOLER,"hot","cold"]},
+  {id:"solid",name:"Тверде",items:[STONE,BRICK,METAL,GLASS,ICE,WOOD,WAX,WICK]},
+  {id:"energy",name:"Енергія",items:[FIRE,"candle",SPARK,"bolt",BATTERY,LAMP,HEATER,COOLER,"hot","cold"]},
   {id:"life",name:"Живе",items:[SEED,PLANT,FLOWER,SPORE,ANT,FISH,BIRD,BEE,HIVE,FIREFLY,MOTH,BAT]},
   {id:"special",name:"Особливе",items:[CLONE,VOID]},
   {id:"tools",name:"Інструменти",items:["erase","wind","probe"]}
@@ -182,6 +190,7 @@ const TOOLS={
   erase:{name:"Гумка",sw:"repeating-linear-gradient(45deg,#3a3f52 0 4px,#262a38 4px 8px)"},
   wind:{name:"Вітер",sw:"linear-gradient(135deg,#9fd3ff,#e8f4ff)",icon:"≋"},
   probe:{name:"Термометр",sw:"linear-gradient(180deg,#ff6b4a,#5aa8ff)",icon:"🌡"},
+  candle:{name:"Свічка",sw:"radial-gradient(ellipse 16% 22% at 50% 22%,#fff6cf 0 40%,#ffb340 70%,transparent 100%),linear-gradient(90deg,transparent 46%,#3a2e26 46% 54%,transparent 54%) 0 0/100% 46% no-repeat,linear-gradient(90deg,transparent 30%,#f0e2ba 30% 70%,transparent 70%) 0 100%/100% 56% no-repeat,#2a2438"},
   bolt:{name:"Блискавка",sw:"linear-gradient(135deg,#2a3560,#cfe6ff)",icon:"ϟ"},
   hot:{name:"Нагріти",sw:"radial-gradient(#ffd27a,#e0502c)",icon:"+"},
   cold:{name:"Охолодити",sw:"radial-gradient(#e8f6ff,#4f9ae0)",icon:"−"}
@@ -205,7 +214,8 @@ function buildDock(){
   $("size").innerHTML=`<b style="--d:${4+sizeIx*4}px"></b>`;
   $("size").setAttribute("aria-label","Розмір пензля: "+SIZES[sizeIx]);
 }
-const HINTS={bolt:"Торкніться — з неба вдарить блискавка",wind:"Проведіть пальцем — вітер понесе пісок, воду й дим",probe:"Торкніться, щоб дізнатись матеріал, температуру й тиск",
+const HINTS={candle:"Торкніться — на підлогу стане запалена свічка (розмір пензля = розмір свічки). Торкніться згаслого гнота — запалите. «Вітром» свічки можна задути",
+  [WAX]:"Віск тане вище 62° і застигає знову, коли холоне",[LWAX]:"Рідкий віск легший за воду, застигає на холоді, а від вогню горить, як олія",[WICK]:"Гніт: підпаліть кінчик — він питиме розтоплений віск і поволі згоряти донизу. Вода його гасить",bolt:"Торкніться — з неба вдарить блискавка",wind:"Проведіть пальцем — вітер понесе пісок, воду й дим",probe:"Торкніться, щоб дізнатись матеріал, температуру й тиск",
   hot:"Тримайте палець — усе під ним нагрівається",cold:"Тримайте палець — усе під ним холоне",[CLONE]:"Клонер копіює перше, що його торкнеться, і створює це безкінечно",
   [VOID]:"Чорна діра поглинає все, що торкається",[SPARK]:"Іскра запускає струм по металу й воді",[SEED]:"Насіння проростає на мокрому піску чи попелі",
   [CEMENT]:"Цемент тече, а за кілька секунд твердне в камінь",[NITRO]:"Нітро вибухає від тепла чи іскри — дуже сильно",[CLOUD]:"Хмара пливе й поливає дощем, а в мороз — снігом",[BATTERY]:"Батарейка двічі на секунду шле струм у дроти, що її торкаються",[LAMP]:"Лампа світиться, коли через неї йде струм",[MERCURY]:"Ртуть — важка рідина, що проводить струм",[THERMITE]:"Терміт горить при 2600°, плавить метал і лишає рідке залізо",[WETSAND]:"Мокрий пісок тримає форму — можна ліпити замки",[CLAY]:"Глина ліпиться, а в жарі понад 500° випікається в цеглу",[BIRD]:"Птахи літають, тримаються над землею й клюють насіння",[FIREFLY]:"Світлячки блимають, а сусіди поступово підлаштовуються — і зграя починає блимати разом. Найкраще видно вночі",[MOLTEN]:"Рідкий метал застигає нижче 1400° і підпалює все навколо",[SALT]:"Сіль розчиняється у воді й топить лід",[SPORE]:"Спори проростають на дереві, попелі, мокрому піску чи глині. Удень гриби запасають світло, а вночі світяться",[MOTH]:"Метелики вдень сидять, а ввечері й уночі летять до найяскравішого світла — лампи, вогню чи грибів. Якщо поруч кажан — складають крила й падають донизу",[BEE]:"Бджоли вдень літають на квіти по нектар і несуть його в найближчий вулик. Квітка, яку відвідала бджола, іноді дає насіння. Дим їх заспокоює, а ввечері вони повертаються додому спати",[HIVE]:"Вулик: з кожних восьми порцій нектару робить краплю меду, що витікає назовні, і час від часу з нього вилуплюється нова бджола. Порожній вулик сам приваблює рій",[HONEY]:"Мед дуже густий, а на холоді ще густіший. Мурахи його обожнюють, у воді він повільно розчиняється, а в жарі горить карамельним димом",[BAT]:"Кажани вдень сплять униз головою під стелею печери, гілкою чи карнизом, а ввечері вилітають на полювання: на слух знаходять метеликів і ловлять їх на льоту. Світлячків не чіпають — вони несмачні"};
@@ -219,6 +229,7 @@ function stamp(cx,cy){
   for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++){
     if (dx*dx+dy*dy>r*r+r*.8) continue; const x=cx+dx, y=cy+dy; if (x<0||y<0||x>=GW||y>=GH) continue;
     const i=y*GW+x;
+    if (it==="candle") continue;
     if (it==="erase"){ T[i]=E; L[i]=0; H[i]=20; continue; }
     if (it==="hot"){ H[i]=Math.min(2000,H[i]+30); continue; }
     if (it==="cold"){ H[i]=Math.max(-120,H[i]-25); continue; }
@@ -235,7 +246,8 @@ function wind(cx,cy,dx,dy){
   const ux=dx/len, uy=dy/len;
   for(let k=0;k<2;k++) for(let oy=-r;oy<=r;oy++) for(let ox=-r;ox<=r;ox++){
     if (ox*ox+oy*oy>r*r) continue; const x=cx+ox, y=cy+oy; if (x<0||y<0||x>=GW||y>=GH) continue;
-    const i=y*GW+x, t=T[i]; if (!MOVES[t] || Math.random()<.4) continue;
+    const i=y*GW+x, t=T[i]; if (t===WICK && L[i]){ snuff(i,x,y); continue; }
+    if (!MOVES[t] || Math.random()<.4) continue;
     const s=1+(Math.random()*Math.min(4,len)|0), tx=Math.round(x+ux*s), ty=Math.round(y+uy*s-(GASK[t]?0:.3));
     if (tx<0||ty<0||tx>=GW||ty>=GH) continue; const j=ty*GW+tx; if (T[j]===E) swap(i,j);
   }
@@ -245,7 +257,7 @@ function probe(e){
   const i=y*GW+x, t=T[i], tip=$("tip");
   let txt=`<b>${MAT[t].name}</b> · ${Math.round(H[i])}°C`;
   if (!WALL[t]) txt+=` · тиск ${P[i].toFixed(2)}`;
-  if ((t===WOOD||t===COAL)&&L[i]) txt+=" · горить"; if (CONDUCT[t]&&L[i]) txt+=" · під струмом";
+  if ((t===WOOD||t===COAL||t===WICK)&&L[i]) txt+=" · горить"; if (CONDUCT[t]&&L[i]) txt+=" · під струмом";
   if (t===MUSH) txt+=` · світла запасено ${Math.round((L[i]>>6)/10.23)}%`;
   if (t===CLONE&&L[i]) txt+=` · копіює: ${MAT[L[i]-1].name.toLowerCase()}`;
   tip.innerHTML=txt; tip.hidden=false;
@@ -257,6 +269,7 @@ cv.addEventListener("pointerdown",e=>{
   const p=toCell(e); pointers.set(e.pointerId,{p,e});
   if (current!=="probe" && pointers.size===1) snap();
   if (current==="bolt"){ lightning(p[0],p[1]); flashScreen(); return; }
+  if (current==="candle"){ if (!lightNear(p[0],p[1])) candleAt(p[0],p[1],[3,3,5,7,9][sizeIx],Math.round((8+sizeIx*5+Math.random()*6)*GH/160),true); tick(8); return; }
   if (current==="probe"){ probe(e); return; }
   if (current!=="wind") stamp(p[0],p[1]);
 });
@@ -264,7 +277,7 @@ cv.addEventListener("pointermove",e=>{
   const st=pointers.get(e.pointerId); if(!st) return; const p=toCell(e);
   if (current==="probe") probe(e);
   else if (current==="wind") wind(p[0],p[1],p[0]-st.p[0],p[1]-st.p[1]);
-  else if (current!=="bolt") line(st.p,p);
+  else if (current!=="bolt" && current!=="candle") line(st.p,p);
   st.p=p; st.e=e;
 });
 const up=e=>{ pointers.delete(e.pointerId); if (current==="probe") $("tip").hidden=true; };
