@@ -312,7 +312,108 @@
         }
       }
     } },
+    { id: 'sertsya', name: 'Серця', about: 'Кільця двох барв, а шило проходить крізь серце кожного згори вниз — виходять сердечка.', gen: function* () {
+      const red = pickInk(hueScore(0)), lite = pickInk(c => (c[0] + c[1] + c[2]) / 3 - Math.abs(c[0] - c[2]) * .3, [red]);
+      const R = Math.min(W, H) * .05, cols = W > H ? 4 : 3, rows = 2, cs = [];
+      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++)
+        cs.push([W * (i + .5 + (j % 2 ? .25 : -.25) * (cols > 3 ? 1 : 0)) / cols, H * (j + .5) / rows + rnd(-10, 10)]);
+      yield* rings(cs, R, [red, lite], 7);
+      for (const [x, y] of cs) {
+        const ring = R * Math.sqrt(7) * 1.05;
+        yield* pull(x, y - ring * 1.5, x, y + ring * 1.7, 22, 6);
+      }
+    } },
+    { id: 'tyulpany', name: 'Тюльпани', about: 'Ебру-квітка «лале»: кільця, три рухи шилом знизу вгору, зелене стебло й листя.', gen: function* () {
+      const red = pickInk(hueScore(0)), gold = pickInk(hueScore(45), [red]), green = pickInk(hueScore(120), [red, gold]);
+      const R = Math.min(W, H) * .045, n = W > H ? 5 : 3, cs = [];
+      for (let i = 0; i < n; i++) cs.push([W * (i + .5) / n + rnd(-15, 15), H * .36 + (i % 2 ? 1 : -1) * H * .05]);
+      yield* rings(cs, R, [red, gold, red], 6);
+      for (const [x, y] of cs) {
+        const ring = R * Math.sqrt(6) * 1.05;
+        // пелюстки: шило від серця вгору й за край — три гострі кінчики
+        yield* pull(x, y + ring * .2, x, y - ring * 1.6, 22, 6);
+        for (const sx of [-1, 1]) yield* pull(x + sx * ring * .5, y + ring * .1, x + sx * ring * .62, y - ring * 1.35, 18, 5);
+      }
+      for (const [x, y] of cs) {
+        const ring = R * Math.sqrt(6) * 1.05, y0 = y + ring * 1.02, y1 = Math.min(H - 20, y + ring * 4.2), m = 24;
+        // стебло — ланцюжок зелених крапель, які шило зливає в лінію
+        for (let k = 0; k <= m; k++) { instantDrop(x + Math.sin(k * .35) * 3, y0 + (y1 - y0) * k / m, R * .22, green); if (k % 4 === 3) yield; }
+        yield* pull(x, y0 + 2, x, y1 + R * .6, 22, 6);
+        for (const s of [-1, 1]) {
+          const lx = x + s * R * .85, ly = y0 + (y1 - y0) * (s < 0 ? .55 : .72);
+          instantDrop(lx, ly, R * .55, green); yield;
+          yield* pull(lx - s * R * .5, ly + R * .4, lx + s * R * 1.3, ly - R * 1.4, 16, 6);
+        }
+      }
+    } },
+    { id: 'yalynky', name: 'Ялинки', about: 'Зимовий візерунок: смужки фарби, які шило знизу вгору згинає в гілки ялинки, зірка й сніжок.', gen: function* () {
+      const green = pickInk(hueScore(130)), green2 = pickInk(hueScore(100), [green]);
+      const lite = pickInk(c => c[0] + c[1] + c[2], [green, green2]), gold = pickInk(hueScore(48), [green, green2, lite]);
+      const brown = pickInk(hueScore(25), [green, green2, lite]);
+      const R = Math.min(W, H) * .05, n = W > H ? 5 : 3, cs = [];
+      for (let i = 0; i < n; i++) cs.push([W * (i + .5) / n + rnd(-12, 12), H * .47 + (i % 2 ? H * .05 : -H * .03)]);
+      for (const [x, y] of cs) {
+        // поверхи-смужки: внизу ширші, вгорі вужчі; лінію з крапель шило потім зігне вгору «ялинкою»
+        const T = 9, top = y - R * 3.1, bot = y + R * 2.1, r = R * .26;
+        for (let t = 0; t < T; t++) {
+          const k = t / (T - 1), ly = top + (bot - top) * k, half = R * (.25 + 1.7 * k), m = Math.max(1, Math.round(half / (r * .9)));
+          for (let j = -m; j <= m; j++) instantDrop(x + half * j / m, ly, r, t % 2 ? green2 : green);
+          if (t % 2) yield;
+        }
+        plip(30);
+      }
+      for (const [x, y] of cs) {
+        const top = y - R * 3.1, bot = y + R * 2.1;
+        yield* pull(x, bot + R * .8, x, top - R * .6, 30, 9);
+        const by = bot + R * .5;
+        instantDrop(x, by, R * .3, brown); yield;
+        yield* pull(x, by - R * .3, x, by + R * .9, 8, 4);
+        instantDrop(x, top - R * 1.45, R * .28, gold); yield;
+      }
+      // сніжок
+      for (let i = 0; i < 90; i++) {
+        instantDrop(rnd(0, W), rnd(0, H), R * rnd(.05, .12), lite);
+        if (i % 6 === 5) { plip(8); yield; }
+      }
+    } },
   ];
+  // кільця з крапель навколо центрів: перша барва знадвору
+  function* rings(cs, R, cols, k) {
+    for (const [x, y] of cs) {
+      for (let j = 0; j < k; j++) { instantDrop(x, y, R, cols[j % cols.length]); if (j % 2) yield; }
+      plip(40);
+    }
+  }
+  // шило від (x0,y0) до (x1,y1) за n кадрів
+  function* pull(x0, y0, x1, y1, n, lam) {
+    const steps = n * 3, dx = (x1 - x0) / steps, dy = (y1 - y0) / steps;
+    for (let s = 0; s < steps; s++) {
+      opStylus(x0 + dx * s, y0 + dy * s, dx, dy, lam);
+      if (s % 3 === 2) yield;
+    }
+  }
+  // обрати фарбу з набору, що найкраще пасує (більша оцінка), крім уже взятих
+  function hueScore(h0) {
+    return c => {
+      const mx = Math.max(...c), mn = Math.min(...c), sat = mx ? (mx - mn) / mx : 0;
+      let h = 0;
+      if (mx !== mn) {
+        if (mx === c[0]) h = 60 * (((c[1] - c[2]) / (mx - mn) + 6) % 6);
+        else if (mx === c[1]) h = 60 * ((c[2] - c[0]) / (mx - mn) + 2);
+        else h = 60 * ((c[0] - c[1]) / (mx - mn) + 4);
+      }
+      const dh = Math.min(Math.abs(h - h0), 360 - Math.abs(h - h0));
+      return sat * 100 - dh + (mx > 60 ? 10 : 0);
+    };
+  }
+  function pickInk(score, not) {
+    let best = null, bs = -1e9;
+    for (const h of PALETTES[st.pal].inks) {
+      if (not && not.includes(h)) continue;
+      const s = score(hex2rgb(h)); if (s > bs) { bs = s; best = h; }
+    }
+    return best || PALETTES[st.pal].inks[0];
+  }
   function runPattern(id) {
     const p = PATTERNS.find(p => p.id === id); if (!p) return;
     snapshot(); hideHint(); jobs.push(p.gen());
