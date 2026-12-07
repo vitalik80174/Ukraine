@@ -483,12 +483,15 @@ const paintData = new Uint8Array(PTW * PTH * 4);
 const paintTex = new THREE.DataTexture(paintData, PTW, PTH, THREE.RGBAFormat);
 paintTex.colorSpace = THREE.SRGBColorSpace; paintTex.magFilter = paintTex.minFilter = THREE.NearestFilter; paintTex.generateMipmaps = false; paintTex.needsUpdate = true;
 const paintU = { tex: { value: paintTex }, box: { value: new THREE.Vector4(PB.x0, PB.z0, 1 / (PB.x1 - PB.x0), 1 / (PB.z1 - PB.z0)) } };
+// accent walls: up to ACC_MAX single wall faces with their own colour. A: (normal along x ? 1 : 0, plane coord, from, to), B: (linear rgb, normal sign)
+const ACC_MAX = 8;
+const accU = { a: { value: Array.from({ length: ACC_MAX }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: ACC_MAX }, () => new THREE.Vector4()) }, n: { value: 0 } };
 function paintShader(sh) {
-  sh.uniforms.uPaint = paintU.tex; sh.uniforms.uPaintBox = paintU.box;
+  sh.uniforms.uPaint = paintU.tex; sh.uniforms.uPaintBox = paintU.box; sh.uniforms.uAccA = accU.a; sh.uniforms.uAccB = accU.b; sh.uniforms.uAccN = accU.n;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKpW;\nvarying vec3 vKpN;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvKpW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvKpN = mat3(modelMatrix) * objectNormal;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vKpW;\nvarying vec3 vKpN;\nuniform sampler2D uPaint;\nuniform vec4 uPaintBox;')
-    .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec2 kq = (vKpW.xz + normalize(vKpN).xz * 0.06 - uPaintBox.xy) * uPaintBox.zw;\n  if (kq.x > 0.0 && kq.x < 1.0 && kq.y > 0.0 && kq.y < 1.0) { vec4 kc = texture2D(uPaint, kq); diffuseColor.rgb = mix(diffuseColor.rgb, kc.rgb, kc.a); } }');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKpW;\nvarying vec3 vKpN;\nuniform sampler2D uPaint;\nuniform vec4 uPaintBox;\nuniform vec4 uAccA[${ACC_MAX}];\nuniform vec4 uAccB[${ACC_MAX}];\nuniform float uAccN;`)
+    .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 kq = (vKpW.xz + normalize(vKpN).xz * 0.06 - uPaintBox.xy) * uPaintBox.zw;\n  if (kq.x > 0.0 && kq.x < 1.0 && kq.y > 0.0 && kq.y < 1.0) { vec4 kc = texture2D(uPaint, kq); diffuseColor.rgb = mix(diffuseColor.rgb, kc.rgb, kc.a); }\n  vec3 kn = normalize(vKpN);\n  for (int i = 0; i < ${ACC_MAX}; i++) { if (float(i) >= uAccN) break; vec4 A = uAccA[i]; vec4 B = uAccB[i];\n    float pc = A.x > 0.5 ? vKpW.x : vKpW.z, al = A.x > 0.5 ? vKpW.z : vKpW.x, nc = A.x > 0.5 ? kn.x : kn.z;\n    if (abs(pc - A.y) < 0.025 && nc * B.w > 0.7 && al > A.z - 0.01 && al < A.w + 0.01) diffuseColor.rgb = B.rgb; } }`);
 }
 M.ext.onBeforeCompile = paintShader; M.ext.customProgramCacheKey = () => 'kv-ext-paint';
 function addWallAO(mat) {
@@ -625,6 +628,8 @@ if (Q.get('paint')) { try { paintSet = JSON.parse(Q.get('paint')); } catch (e) {
 if (!paintSet || typeof paintSet !== 'object') paintSet = {};
 if (!paintSet.walls || typeof paintSet.walls !== 'object') paintSet.walls = {};
 if (!paintSet.floors || typeof paintSet.floors !== 'object') paintSet.floors = {};
+if (!Array.isArray(paintSet.acc)) paintSet.acc = []; // accent walls: [{ ax: 'x'|'z' (normal axis), c, s (normal sign), a, b, col, room }]
+paintSet.acc = paintSet.acc.filter(w => w && (w.ax === 'x' || w.ax === 'z') && [w.c, w.s, w.a, w.b, w.col].every(Number.isFinite)).slice(-ACC_MAX);
 // interior look: 'raw' (as it is now), 'base' (first finished version) or a designed style from interior.js
 let look = Q.get('look') || (Q.get('raw') === '0' ? 'base' : Q.get('raw') === '1' ? 'raw' : null) || store.get('look', store.get('raw', true) ? 'raw' : 'base');
 if (!STYLES.some(st => st.id === look)) look = 'raw';
@@ -1242,7 +1247,7 @@ const FLOORS = [
   ['Ялинка', 'herring'], ['Мікроцемент', 'polished'], ['Стяжка', 'concrete'], ['Камінь', 'stone'],
   ['Плитка біла', 'tileWhite'], ['Плитка сіра', 'tile'], ['Плитка пісок', 'tileSand'], ['Плитка зелена', 'tileGreen'], ['Плитка графіт', 'tileDark']
 ];
-let paintOn = false, paintTab = 'walls', brush = { walls: 7, floors: 7 }, paintLast = null;
+let paintOn = false, paintTab = 'walls', brush = { walls: 7, floors: 7, acc: 5 }, paintLast = null;
 const hex6 = c => '#' + c.toString(16).padStart(6, '0');
 const roomAt = (x, z) => P.rooms.find(r => r.rects.some(([x1, z1, x2, z2]) => x >= x1 && x <= x2 && z >= z1 && z <= z2));
 function rebuildPaintTex() {
@@ -1256,7 +1261,39 @@ function rebuildPaintTex() {
       for (let j = j1; j < j2; j++) for (let i = i1; i < i2; i++) { const k = (j * PTW + i) * 4; paintData[k] = R; paintData[k + 1] = G; paintData[k + 2] = B; paintData[k + 3] = 255; }
     }
   }
-  paintTex.needsUpdate = true; invalidate();
+  paintTex.needsUpdate = true;
+  const col = new THREE.Color();
+  paintSet.acc.forEach((w, i) => {
+    col.setHex(w.col); // sRGB hex → linear working colour, like the texture
+    accU.a.value[i].set(w.ax === 'x' ? 1 : 0, w.c, w.a, w.b); accU.b.value[i].set(col.r, col.g, col.b, w.s);
+  });
+  accU.n.value = paintSet.acc.length;
+  invalidate();
+}
+// accent wall from a tap: the wall face that was hit, along the stretch where the room it faces continues
+const fmtM = v => v.toFixed(2).replace('.', ',');
+function accentAt(hit) {
+  if (!hit || !hit.face || (hit.object.material !== M.wall && hit.object.material !== M.ext)) return null;
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  if (Math.abs(n.y) > 0.3) return null;
+  const ax = Math.abs(n.x) > Math.abs(n.z) ? 'x' : 'z', s = Math.sign(ax === 'x' ? n.x : n.z) || 1;
+  const c = ax === 'x' ? hit.point.x : hit.point.z, q = c + s * 0.08, t0 = ax === 'x' ? hit.point.z : hit.point.x;
+  const at = t => ax === 'x' ? roomAt(q, t) : roomAt(t, q);
+  const room = at(t0); if (!room || room.name === 'Балкон') return null;
+  let a = t0, b = t0;
+  while (a > -0.4 && at(a - 0.02) === room) a -= 0.02;
+  while (b < 11.5 && at(b + 0.02) === room) b += 0.02;
+  return { ax, c: +c.toFixed(3), s, a: +(a - 0.03).toFixed(3), b: +(b + 0.03).toFixed(3), room: room.name };
+}
+const sameWall = (u, w) => u.ax === w.ax && u.s === w.s && Math.abs(u.c - w.c) < 0.03 && u.a < w.b && w.a < u.b;
+function paintAccent(hit) {
+  const w = accentAt(hit);
+  if (!w) { paintLast = { tab: 'acc', miss: true }; paintBar(); return; }
+  const [name, val] = PAINTS[brush.acc];
+  paintSet.acc = paintSet.acc.filter(u => !sameWall(u, w));
+  if (val != null) { w.col = val; paintSet.acc.push(w); if (paintSet.acc.length > ACC_MAX) paintSet.acc.shift(); }
+  paintLast = { room: w.room, tab: 'acc', name: val == null ? 'як у кімнаті' : name, len: w.b - w.a - 0.06 };
+  savePaint(); rebuildPaintTex(); paintBar();
 }
 function savePaint() { store.set(PAINT_KEY, paintSet); }
 function paintRoom(room) {
@@ -1283,9 +1320,22 @@ function swatchStyle(tab, val) {
 function paintBar() {
   const bar = $('paintbar'); bar.hidden = !paintOn; if (!paintOn) return;
   bar.querySelectorAll('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === paintTab));
-  const list = paintTab === 'walls' ? PAINTS : FLOORS;
-  $('paintSw').innerHTML = list.map(([n, v], i) => `<button class="sw${i === brush[paintTab] ? ' on' : ''}" data-b="${i}"><i style="${swatchStyle(paintTab, v)}"></i><span>${n}</span></button>`).join('');
+  const acc = paintTab === 'acc', list = paintTab === 'floors' ? FLOORS : PAINTS, sTab = acc ? 'walls' : paintTab;
+  $('paintSw').innerHTML = list.map(([n, v], i) => `<button class="sw${i === brush[paintTab] ? ' on' : ''}" data-b="${i}"><i style="${swatchStyle(sTab, v)}"></i><span>${acc && v == null ? 'Прибрати' : n}</span></button>`).join('');
   $('paintSw').querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', () => { brush[paintTab] = +b.dataset.b; paintLast = null; paintBar(); }));
+  const any = Object.keys(paintSet.walls).length + Object.keys(paintSet.floors).length + paintSet.acc.length;
+  $('paintReset').hidden = !any;
+  $('bPaint').classList.toggle('on', paintOn);
+  if (acc) {
+    $('paintRooms').innerHTML = paintSet.acc.length ? paintSet.acc.map((w, i) => `<button class="rc" data-acc="${i}"><i style="background:${hex6(w.col)}"></i>${w.room} · ${fmtM(w.b - w.a - 0.06)} м<b class="x">×</b></button>`).join('')
+      : '<span class="rnote">Акцентних стін ще немає — одна яскрава стіна оживляє кімнату, решта лишаються спокійними</span>';
+    $('paintRooms').querySelectorAll('[data-acc]').forEach(b => b.addEventListener('click', () => { const w = paintSet.acc.splice(+b.dataset.acc, 1)[0]; paintLast = { room: w.room, tab: 'acc', name: 'як у кімнаті', len: w.b - w.a - 0.06 }; savePaint(); rebuildPaintTex(); paintBar(); }));
+    const [bn, bv] = list[brush.acc];
+    $('paintMsg').innerHTML = paintLast && paintLast.tab === 'acc' ? (paintLast.miss ? (mode === 'plan' ? 'У «Плані» стін не видно — перейдіть у «Будиночок» чи «Прогулянку»' : 'Торкніться саме стіни кімнати') :
+      `<b>${paintLast.room}</b> — стіна ${fmtM(paintLast.len)} м: ${paintLast.name.toLowerCase()}`) :
+      bv == null ? 'Торкніться акцентної стіни — повернути їй колір кімнати' : `Торкніться однієї стіни, щоб зробити лише її «${bn}»`;
+    return;
+  }
   const rooms = P.rooms.filter(r => paintTab === 'walls' ? r.name !== 'Балкон' : true);
   $('paintRooms').innerHTML = rooms.map(r => {
     const v = paintSet[paintTab][r.name];
@@ -1295,9 +1345,6 @@ function paintBar() {
   const [bn] = list[brush[paintTab]], what = paintTab === 'walls' ? 'стіни' : 'підлогу';
   $('paintMsg').innerHTML = paintLast && paintLast.tab === paintTab ? `<b>${paintLast.room}</b> — ${paintTab === 'walls' ? 'стіни' : 'підлога'}: ${paintLast.name.toLowerCase()}` :
     bn === 'Як у стилі' ? `Торкніться кімнати — повернути ${what} як у стилі` : `Торкніться кімнати, щоб зробити ${what} «${bn}»`;
-  const any = Object.keys(paintSet.walls).length + Object.keys(paintSet.floors).length;
-  $('paintReset').hidden = !any;
-  $('bPaint').classList.toggle('on', paintOn);
 }
 function paintTap(x, y) {
   ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.layers.mask = camera.layers.mask;
@@ -1306,6 +1353,7 @@ function paintTap(x, y) {
   let p = null;
   if (hit) { p = hit.point.clone(); if (hit.face) p.add(hit.face.normal.clone().transformDirection(hit.object.matrixWorld).multiplyScalar(0.08)); }
   else { const q = new THREE.Vector3(); if (ray.ray.intersectPlane(floorPlane, q)) p = q; }
+  if (paintTab === 'acc') { paintAccent(hit); return; }
   if (p) paintRoom(roomAt(p.x, p.z));
 }
 function setPaint(on) {
@@ -1314,7 +1362,7 @@ function setPaint(on) {
 }
 $('bPaint').addEventListener('click', () => setPaint(!paintOn));
 $('paintDone').addEventListener('click', () => setPaint(false));
-$('paintReset').addEventListener('click', () => { paintSet = { walls: {}, floors: {} }; paintLast = null; savePaint(); rebuildPaintTex(); applyFloors(); paintBar(); });
+$('paintReset').addEventListener('click', () => { paintSet = { walls: {}, floors: {}, acc: [] }; paintLast = null; savePaint(); rebuildPaintTex(); applyFloors(); paintBar(); });
 $('paintbar').querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => { paintTab = b.dataset.pt; paintLast = null; paintBar(); }));
 rebuildPaintTex();
 
