@@ -176,6 +176,29 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .sheet .err{color:var(--bad);font-size:13px;min-height:1em;margin:-6px 0 0}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1e2a3f;border:1px solid var(--line);border-radius:14px;padding:12px 18px;z-index:9;font-size:14px;box-shadow:0 10px 40px rgba(0,0,0,.4);animation:in .3s;max-width:calc(100vw - 32px)}
 
+/* «Швидко»: tap here and it happens now */
+.qk{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+@media (max-width:420px){.qk{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.qb{position:relative;border:1px solid var(--line);border-radius:16px;background:var(--panel2);padding:12px 6px 10px;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:13px;font-weight:700;transition:transform .12s,background .25s,border-color .25s,box-shadow .25s}
+.qb .ic{font-size:26px;line-height:1;filter:grayscale(.15)}
+.qb small{font-weight:400;color:var(--dim);font-size:11.5px;font-variant-numeric:tabular-nums}
+.qb:active{transform:scale(.94)}
+.qb.on{background:radial-gradient(circle at 50% 20%,rgba(255,226,130,.34),rgba(255,200,90,.08) 70%);border-color:rgba(255,210,110,.55);box-shadow:0 0 26px -6px rgba(255,210,110,.7)}
+.qb.on small{color:#ffd27a}
+.qb.ping{animation:ping .5s}
+@keyframes ping{40%{box-shadow:0 0 0 6px rgba(47,211,154,.25)}}
+.sl{display:grid;grid-template-columns:28px minmax(0,1fr) 46px auto;gap:10px;align-items:center;margin-top:12px}
+.sl .ic{font-size:20px;text-align:center}
+.sl output{color:var(--fg);font:700 14px var(--f);text-align:right;font-variant-numeric:tabular-nums}
+.sl input[type=range]{width:100%;height:30px;accent-color:#e9a93a;margin:0}
+.sl .mini{min-width:54px;border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:10px;padding:6px 10px;font-size:12.5px;color:var(--dim)}
+.sl .mini.y{background:rgba(255,200,90,.16);border-color:rgba(255,200,90,.4);color:#ffd27a;font-weight:700}
+.say{display:flex;gap:8px;margin-top:14px}
+.say input{flex:1;min-width:0;font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.say button{flex:none;border:0;border-radius:12px;padding:10px 16px;font-weight:700;background:var(--ok);color:#06281c}
+.qnote{margin:10px 2px 0;color:var(--dim);font-size:12.5px}
+.qnote.warn{color:var(--warn)}
+
 /* diary */
 .diary{position:fixed;top:0;right:0;bottom:0;width:min(420px,100vw);padding:max(20px,env(safe-area-inset-top)) 20px 20px;background:#101725;border-left:1px solid var(--line);transform:translateX(100%);transition:transform .3s;display:flex;flex-direction:column;z-index:6}
 .diary.open{transform:none}
@@ -201,6 +224,20 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
       <div class="state" id="state">Вимкнено</div>
       <div class="sub" id="sub">Увімкніть, щоб планшет слухав команди</div>
       <div class="switch"><span>Слухати команди</span><button class="tog" id="tog" role="switch" aria-checked="false" aria-label="Слухати команди"></button></div>
+    </section>
+
+    <section class="card" id="quick">
+      <h2>Швидко · зараз</h2>
+      <div class="qk">
+        <button class="qb" id="qTorch" aria-pressed="false"><span class="ic" aria-hidden="true">🔦</span>Ліхтарик<small id="qTorchS">вимкнено</small></button>
+        <button class="qb" id="qNight"><span class="ic" aria-hidden="true">🌙</span>Нічник<small>5% · тихо</small></button>
+        <button class="qb" id="qQuiet"><span class="ic" aria-hidden="true">🔕</span>Тиша<small>звук 0</small></button>
+        <button class="qb" id="qNebo"><span class="ic" aria-hidden="true">📡</span>Небо<small>карта тривог</small></button>
+      </div>
+      <div class="sl"><span class="ic" aria-hidden="true">☀️</span><input type="range" id="qBright" min="5" max="100" step="5" value="60" aria-label="Яскравість"><output id="qBrightO">60%</output><button class="mini" id="qAuto">авто</button></div>
+      <div class="sl"><span class="ic" aria-hidden="true">🔊</span><input type="range" id="qVol" min="0" max="100" step="5" value="40" aria-label="Гучність"><output id="qVolO">40%</output><button class="mini" id="qMute">0</button></div>
+      <form class="say" id="qSay" autocomplete="off"><input type="text" id="qSayT" maxlength="200" placeholder="Що сказати вголос?" aria-label="Що сказати вголос"><button type="submit">🗣 Сказати</button></form>
+      <p class="qnote" id="qNote">Спрацьовує одразу й пишеться в журнал — так само, як команда від Claude.</p>
     </section>
 
     <section class="card">
@@ -234,7 +271,8 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
         <span>Яскравість <em>· або авто</em></span><span>Ліхтарик <em>· увімкнути чи блимнути</em></span>
         <span>Знайти планшет <em>· дзвін, світло й «Я тут!»</em></span>
         <span>Розклад <em>· щодня, у будні чи один раз</em></span>
-        <span class="new">Готові плани <em>· ранок, нічник, Небо ввечері</em></span>
+        <span>Готові плани <em>· ранок, нічник, Небо ввечері</em></span>
+        <span class="new">Швидкі кнопки <em>· ліхтарик, яскравість, гучність просто на планшеті</em></span>
       </div>
     </section>
     <div class="foot"><button class="chip" id="btnTest">Перевірити голосом</button><span class="ver" id="ver">Лабораторія Claude</span></div>
@@ -319,6 +357,7 @@ const P = window.Pult || {
     fake.plans.sort((a, b) => a.time.localeCompare(b.time)); return '✓ додав у розклад «' + p.name + '»'; },
   removePlan: n => { fake.plans = fake.plans.filter(x => x.name !== n); },
   togglePlan: n => { const p = fake.plans.find(x => x.name === n); if (p) p.on = !p.on; return p && p.on; },
+  runNow: (j, title) => { const c = JSON.parse(j); fake.log.unshift({ t: Date.now(), title: '⚡ ' + title, ok: true, lines: c.actions.map(a => '✓ ' + actText(a)) }); },
   runPlan: n => { const p = fake.plans.find(x => x.name === n); if (p) fake.log.unshift({ t: Date.now(), title: '⏰ ' + n + ' · ' + p.time + ' — спроба з планшета', ok: true, lines: p.actions.map(a => '✓ ' + actText(a)) }); }
 };
 
@@ -535,6 +574,55 @@ function renderTpls() {
     try { mine = JSON.parse(P.plans()).find(x => String(x.name).toLowerCase() === t.p.name.toLowerCase()); } catch (e) {}
     if (mine) openSheet(mine); else openSheet(JSON.parse(JSON.stringify(t.p)), t); });
 }
+// ---------- «Швидко»: buttons that act on the tablet right now (through the same Runner as Claude's commands) ----------
+const store = { get: (k, d) => { try { const v = localStorage.getItem('pult.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: (k, v) => { try { localStorage.setItem('pult.' + k, JSON.stringify(v)); } catch (e) {} } };
+function act(title, actions, btn) {
+  if (!P.runNow) return toast('Оновіть Пульт, щоб кнопки запрацювали');
+  P.runNow(JSON.stringify({ actions }), title);
+  if (btn) { btn.classList.remove('ping'); void btn.offsetWidth; btn.classList.add('ping'); }
+  setTimeout(render, 500); setTimeout(render, 1500);
+}
+let torchUntil = store.get('torch', 0);
+function paintTorch() {
+  const on = torchUntil > Date.now(), b = $('qTorch');
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  $('qTorchS').textContent = on ? 'ще ' + Math.max(1, Math.ceil((torchUntil - Date.now()) / 60000)) + ' хв' : 'вимкнено';
+}
+$('qTorch').onclick = () => {
+  const on = torchUntil > Date.now();
+  torchUntil = on ? 0 : Date.now() + 30 * 60000; store.set('torch', torchUntil); paintTorch();
+  act(on ? 'Ліхтарик вимкнути' : 'Ліхтарик на 30 хв', [on ? { do: 'torch', mode: 'off' } : { do: 'torch', mode: 'on', minutes: 30 }], $('qTorch'));
+};
+const setSl = (id, v) => { $(id).value = v; $(id + 'O').textContent = v + '%'; };
+let bAuto = store.get('bAuto', false);
+const paintAuto = () => { $('qAuto').classList.toggle('y', bAuto); $('qBrightO').textContent = bAuto ? 'авто' : $('qBright').value + '%'; };
+setSl('qBright', store.get('bright', 60)); setSl('qVol', store.get('vol', 40)); paintAuto();
+let slT = 0;
+const later = f => { clearTimeout(slT); slT = setTimeout(f, 350); };
+$('qBright').oninput = () => { bAuto = false; paintAuto(); };
+$('qBright').onchange = () => { const v = $('qBright').value; store.set('bright', +v); store.set('bAuto', false);
+  later(() => act('Яскравість ' + v + '%', [{ do: 'brightness', level: String(v) }])); };
+$('qAuto').onclick = () => { bAuto = true; store.set('bAuto', true); paintAuto(); act('Яскравість — авто', [{ do: 'brightness', level: 'auto' }], $('qAuto')); };
+$('qVol').oninput = () => $('qVolO').textContent = $('qVol').value + '%';
+$('qVol').onchange = () => { const v = +$('qVol').value; store.set('vol', v); later(() => act('Гучність ' + v + '%', [{ do: 'volume', level: v }])); };
+$('qMute').onclick = () => { setSl('qVol', 0); store.set('vol', 0); act('Звук вимкнено', [{ do: 'volume', level: 0 }], $('qMute')); };
+$('qQuiet').onclick = () => { setSl('qVol', 0); store.set('vol', 0); act('Тиша', [{ do: 'volume', level: 0 }], $('qQuiet')); };
+$('qNight').onclick = () => { setSl('qBright', 5); setSl('qVol', 10); bAuto = false; paintAuto(); store.set('bright', 5); store.set('vol', 10); store.set('bAuto', false);
+  act('Нічник', [{ do: 'brightness', level: '5' }, { do: 'volume', level: 10 }], $('qNight')); };
+$('qNebo').onclick = () => act('Відкрити Небо', [{ do: 'open', app: 'ua.nebo.widget' }], $('qNebo'));
+$('qSay').onsubmit = e => { e.preventDefault(); const t = $('qSayT').value.trim(); if (!t) return $('qSayT').focus();
+  act('Сказати: «' + t.slice(0, 40) + '»', [{ do: 'say', text: t }]); $('qSayT').value = ''; toast('Кажу: «' + t + '»'); };
+function paintQuickNote() {
+  let st = {}; try { st = JSON.parse(P.status()); } catch (e) {}
+  const n = $('qNote'), warn = st.settings === false;
+  n.classList.toggle('warn', warn);
+  n.textContent = warn ? 'Для яскравості дайте дозвіл «Змінювати налаштування» (крок 4 нижче). Решта працює вже зараз.'
+    : 'Спрацьовує одразу й пишеться в журнал — так само, як команда від Claude.';
+}
+paintTorch(); paintQuickNote(); setInterval(() => { paintTorch(); paintQuickNote(); }, 5000);
+if (qs.get('torch')) { torchUntil = Date.now() + 27 * 60000; paintTorch(); }
+
 const v = P.version(); if (v) $('ver').textContent = 'Версія ' + v + ' · Лабораторія Claude';
 render(); setInterval(render, 1500);
 if (qs.get('edit')) openSheet(qs.get('edit') === 'new' ? null : JSON.parse(P.plans())[0]);

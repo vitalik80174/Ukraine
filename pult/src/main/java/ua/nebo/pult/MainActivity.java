@@ -174,6 +174,14 @@ public class MainActivity extends Activity {
             try { startService(i); } catch (Exception ignored) {}
         }
 
+        /** «Швидкі кнопки»: {"actions":[…]} runs at once through the service (journal line «⚡ title»). */
+        @JavascriptInterface
+        public void runNow(String json, String title) {
+            Intent i = new Intent(MainActivity.this, PultService.class).setAction("now")
+                    .putExtra("json", json).putExtra("title", title);
+            try { startService(i); } catch (Exception ignored) {}
+        }
+
         @JavascriptInterface
         public String version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }

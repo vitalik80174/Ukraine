@@ -96,6 +96,15 @@ public class PultService extends Service {
                 if (p != null) runPlan(p, " — спроба з планшета");
             }).start();
         }
+        // «Швидкі кнопки» on the tablet screen: run these actions right now, same as a command from Claude
+        if (intent != null && "now".equals(intent.getAction())) {
+            String json = intent.getStringExtra("json");
+            String title = intent.getStringExtra("title");
+            new Thread(() -> {
+                try { execute(new JSONObject(json == null ? "{}" : json), "⚡ " + (title == null ? "Швидка дія" : title)); }
+                catch (Exception ignored) {}
+            }).start();
+        }
         return START_STICKY;
     }
 
