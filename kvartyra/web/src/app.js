@@ -1320,6 +1320,8 @@ function swatchStyle(tab, val) {
 function paintBar() {
   const bar = $('paintbar'); bar.hidden = !paintOn; if (!paintOn) return;
   bar.querySelectorAll('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === paintTab));
+  bar.classList.toggle('calc', paintTab === 'calc'); $('bPaint').classList.toggle('on', paintOn);
+  if (paintTab === 'calc') { $('paintReset').hidden = true; calcBar(); return; }
   const acc = paintTab === 'acc', list = paintTab === 'floors' ? FLOORS : PAINTS, sTab = acc ? 'walls' : paintTab;
   $('paintSw').innerHTML = list.map(([n, v], i) => `<button class="sw${i === brush[paintTab] ? ' on' : ''}" data-b="${i}"><i style="${swatchStyle(sTab, v)}"></i><span>${acc && v == null ? 'Прибрати' : n}</span></button>`).join('');
   $('paintSw').querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', () => { brush[paintTab] = +b.dataset.b; paintLast = null; paintBar(); }));
@@ -1354,6 +1356,7 @@ function paintTap(x, y) {
   if (hit) { p = hit.point.clone(); if (hit.face) p.add(hit.face.normal.clone().transformDirection(hit.object.matrixWorld).multiplyScalar(0.08)); }
   else { const q = new THREE.Vector3(); if (ray.ray.intersectPlane(floorPlane, q)) p = q; }
   if (paintTab === 'acc') { paintAccent(hit); return; }
+  if (paintTab === 'calc') { const r = p && roomAt(p.x, p.z); calcSel = r ? r.name : null; paintBar(); const c = r && $('paintSw').querySelector(`[data-room="${r.name}"]`); if (c) c.scrollIntoView({ inline: 'center', block: 'nearest' }); return; }
   if (p) paintRoom(roomAt(p.x, p.z));
 }
 function setPaint(on) {
@@ -1365,6 +1368,100 @@ $('paintDone').addEventListener('click', () => setPaint(false));
 $('paintReset').addEventListener('click', () => { paintSet = { walls: {}, floors: {}, acc: [] }; paintLast = null; savePaint(); rebuildPaintTex(); applyFloors(); paintBar(); });
 $('paintbar').querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => { paintTab = b.dataset.pt; paintLast = null; paintBar(); }));
 rebuildPaintTex();
+
+/* ================= estimate: how much paint, floor and skirting the chosen finish needs ================= */
+// Every room edge is walked in 1 cm steps; a step counts as wall when solid wall (or the ventilation block) stands right behind it.
+// Openings take their height off the wall (doors 2,10 m, panoramic windows from sill to top), skirting runs only along solid wall.
+const WET = new Set(['Ванна', 'Туалет']), COVER = 9; // м² per litre per coat — usual for interior latex paint
+const holeSpan = h => h.type === 'door' ? [0, 2.1] : h.type === 'balcony' ? [0, P.winTop] : [P.winSill, P.winTop];
+function wallAt(x, z) {
+  for (const w of P.walls) {
+    const across = w.axis === 'x' ? z : x, along = w.axis === 'x' ? x : z;
+    if (across > w.t1 - 1e-4 && across < w.t2 + 1e-4 && along > w.from && along < w.to) return { hole: (w.holes || []).find(h => along > h.a && along < h.b) || null };
+  }
+  for (const f of P.fixtures) if (f.type === 'vent') { const [x1, z1, x2, z2] = f.r; if (x > x1 && x < x2 && z > z1 && z < z2) return { hole: null }; }
+  return null;
+}
+const surveys = new Map();
+function survey(r) {
+  if (surveys.has(r)) return surveys.get(r);
+  const H = P.height, ST = 0.01, s = { len: 0, net: 0, gross: 0, plinth: 0, pts: [] };
+  const inR = (x, z) => r.rects.some(([x1, z1, x2, z2]) => x > x1 && x < x2 && z > z1 && z < z2);
+  const edges = []; // [x1, z1, x2, z2, nx, nz, inner] — n points from the room into the wall
+  for (const [x1, z1, x2, z2] of r.rects) edges.push([x1, z1, x1, z2, -1, 0], [x2, z1, x2, z2, 1, 0], [x1, z1, x2, z1, 0, -1], [x1, z2, x2, z2, 0, 1]);
+  for (const f of P.fixtures) if (f.type === 'vent') { const [x1, z1, x2, z2] = f.r; edges.push([x1, z1, x1, z2, 1, 0, 1], [x2, z1, x2, z2, -1, 0, 1], [x1, z1, x2, z1, 0, 1, 1], [x1, z2, x2, z2, 0, -1, 1]); }
+  for (const [x1, z1, x2, z2, nx, nz, inner] of edges) {
+    const L = Math.hypot(x2 - x1, z2 - z1), n = Math.round(L / ST);
+    for (let i = 0; i < n; i++) {
+      const k = (i + 0.5) / n, x = x1 + (x2 - x1) * k, z = z1 + (z2 - z1) * k;
+      if (!inR(x - nx * 0.01, z - nz * 0.01) || inR(x + nx * 0.01, z + nz * 0.01) !== !!inner || wallAt(x - nx * 0.01, z - nz * 0.01)) continue;
+      const w = wallAt(x + nx * 0.06, z + nz * 0.06); if (!w) continue;
+      const [b, t] = w.hole ? holeSpan(w.hole) : [0, 0], h = H - (t - b), d = L / n;
+      s.len += d; s.gross += H * d; s.net += h * d; if (!w.hole) s.plinth += d;
+      s.pts.push(nx ? ['x', x, -nx, z, h * d] : ['z', z, -nz, x, h * d]);
+    }
+  }
+  s.floor = r.area || r.rects.reduce((a, [x1, z1, x2, z2]) => a + (x2 - x1) * (z2 - z1), 0);
+  surveys.set(r, s); return s;
+}
+let calcSel = null, calcCoats = +store.get('calcCoats', 2) || 2;
+const fm1 = v => v.toFixed(1).replace('.', ',');
+const paintName = c => { const p = PAINTS.find(([, v]) => v === c); return p ? p[0] : 'Свій'; };
+function cans(L) { // what to buy: 9 l buckets and 2,5 l cans, never far over
+  let n9 = Math.floor(L / 9), n25 = Math.ceil(Math.max(0, L - n9 * 9) / 2.5 - 1e-6);
+  if (n25 >= 3) { n9++; n25 = 0; }
+  return [n9 && `${n9} × 9 л`, n25 && `${n25} × 2,5 л`].filter(Boolean).join(' + ') || '—';
+}
+function estimate() {
+  const styleWall = M.wall.color.getHex(), colours = new Map(), floors = new Map();
+  let walls = 0, ceil = 0, plinth = 0, tiles = 0, floorAll = 0;
+  const rooms = P.rooms.map(r => {
+    const s = survey(r), bal = r.name === 'Балкон', wet = WET.has(r.name);
+    const own = paintSet.walls[r.name], base = typeof own === 'number' ? own : styleWall;
+    const fk = floorKeyFor({ room: r.name, as: r.floorAs, key: r.floor }), fname = (FLOORS.find(([, v]) => v === fk) || ['Як у стилі'])[0];
+    const waste = fk === 'herring' ? 0.12 : /^tile|stone/.test(fk) ? 0.1 : 0.07;
+    const cur = floors.get(fname) || { area: 0, buy: 0 }; cur.area += s.floor; cur.buy += s.floor * (1 + waste); floors.set(fname, cur); floorAll += s.floor;
+    const row = { r, s, bal, wet, base, own: typeof own === 'number', fname, acc: [] };
+    if (bal) return row;
+    ceil += s.floor;
+    if (wet) { tiles += s.net; return row; }
+    walls += s.net; plinth += s.plinth;
+    let accA = 0;
+    for (const w of paintSet.acc) {
+      if (w.room !== r.name) continue;
+      const a = s.pts.reduce((sum, [ax, c, sg, t, A]) => ax === w.ax && sg === w.s && Math.abs(c - w.c) < 0.1 && t > w.a && t < w.b ? sum + A : sum, 0);
+      if (a > 0) { row.acc.push([w.col, a]); accA += a; colours.set(w.col, (colours.get(w.col) || 0) + a); }
+    }
+    colours.set(base, (colours.get(base) || 0) + s.net - accA);
+    return row;
+  });
+  return { rooms, colours, floors, walls, ceil, plinth, tiles, floorAll, styleWall };
+}
+function calcBar() {
+  const E = estimate(), dot = c => `<i style="background:${hex6(c)}"></i>`;
+  $('paintSw').innerHTML = E.rooms.map(({ r, s, bal, wet, base, fname, acc }) => `<button class="card${calcSel === r.name ? ' on' : ''}" data-room="${r.name}">
+    <b>${bal ? '' : dot(base)}${r.name}</b>
+    ${bal ? '' : `<span>${wet ? 'Плитка' : 'Стіни'} <em>${fm1(s.net)} м²</em></span>`}
+    ${acc.length ? `<span>${acc.map(([c]) => dot(c)).join('')}акцент <em>${fm1(acc.reduce((a, [, v]) => a + v, 0))} м²</em></span>` : ''}
+    <span>${fname === 'Як у стилі' ? 'Підлога' : fname} <em>${fm1(s.floor)} м²</em></span>
+    ${bal || wet ? '' : `<span>Плінтус <em>${fm1(s.plinth)} м</em></span>`}
+  </button>`).join('');
+  $('paintSw').querySelectorAll('[data-room]').forEach(b => b.addEventListener('click', () => { calcSel = calcSel === b.dataset.room ? null : b.dataset.room; calcBar(); }));
+  const buy = [`<button class="rc" id="calcCoats"><b>${calcCoats}</b>&nbsp;${calcCoats === 1 ? 'шар' : 'шари'} ⟳</button>`];
+  for (const [c, a] of [...E.colours].sort((p, q) => q[1] - p[1])) if (a > 0.05) buy.push(`<span class="rc">${dot(c)}${c === E.styleWall && !Object.values(paintSet.walls).includes(c) ? 'Колір стилю' : paintName(c)} · ${fm1(a)} м² → ${cans(a * calcCoats / COVER)}</span>`);
+  buy.push(`<span class="rc"><i style="background:#fff"></i>Стеля біла · ${fm1(E.ceil)} м² → ${cans(E.ceil * calcCoats / COVER)}</span>`);
+  for (const [n, f] of E.floors) if (n !== 'Стяжка') buy.push(`<span class="rc"><i class="fl"></i>${n === 'Як у стилі' ? 'Підлога' : n} · ${fm1(f.buy)} м² із запасом</span>`);
+  buy.push(`<span class="rc"><i class="pl"></i>Плінтус · ${Math.ceil(E.plinth * 1.05 / 2.5)} × 2,5 м</span>`);
+  if (E.tiles) buy.push(`<span class="rc"><i class="fl"></i>Плитка на стіни · ${fm1(E.tiles * 1.1)} м² із запасом</span>`);
+  $('paintRooms').innerHTML = buy.join('');
+  $('calcCoats').addEventListener('click', () => { calcCoats = calcCoats % 3 + 1; store.set('calcCoats', calcCoats); calcBar(); });
+  const sel = calcSel && E.rooms.find(o => o.r.name === calcSel);
+  if (sel && !sel.bal) {
+    const { s } = sel, off = s.gross - s.net;
+    $('paintMsg').innerHTML = `<b>${calcSel}</b>: стіни ${fm1(s.len)} м по периметру × ${fmtM(P.height)} м = ${fm1(s.gross)} м², мінус вікна й двері ${fm1(off)} м² → <b>${fm1(s.net)} м²</b>`;
+  } else $('paintMsg').innerHTML = sel ? `<b>${calcSel}</b>: підлога ${fm1(sel.s.floor)} м²` :
+    `Під фарбу <b>${fm1(E.walls)} м²</b> стін (без вікон і дверей) · стеля ${fm1(E.ceil)} м² · підлога ${fm1(E.floorAll)} м²`;
+}
 
 /* ================= labels ================= */
 const labelEls = roomLabels.map(l => { const d = document.createElement('div'); d.className = 'lbl'; d.innerHTML = `${l.name}<small>${l.area.toFixed(2).replace('.', ',')} м²</small>`; $('labels').appendChild(d); return d; });
@@ -1498,4 +1595,4 @@ const idle = t => t - lastTouch > 8000;
 setQuality(quality, true);
 requestAnimationFrame(loop);
 setInterval(() => store.set('yaw', orbit.yaw), 5000);
-window.__kv = { setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
+window.__kv = { estimate, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
