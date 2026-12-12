@@ -148,6 +148,44 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .tpl.have{opacity:.55}
 .tpl.have::after{content:"✓ вже є";position:absolute;top:10px;right:10px;font-size:11px;color:var(--ok);font-weight:700}
 
+/* «Тиждень»: the schedule on a 7-day ribbon with a "now" line and a countdown to the next plan */
+.week{margin:0 0 14px;padding:14px 14px 10px;border-radius:18px;background:linear-gradient(180deg,#141e30,#111827);border:1px solid var(--line)}
+.wk-next{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.wk-next .ring{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:20px;
+  background:conic-gradient(var(--pc,#ffc85a) calc(var(--f,0)*1turn),rgba(255,255,255,.07) 0);position:relative}
+.wk-next .ring::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#131c2c}
+.wk-next .ring span{position:relative}
+.wk-next b{display:block;font-size:16px}
+.wk-next small{color:var(--dim);font-size:13px}
+.wk-next .cd{margin-left:auto;text-align:right;font:800 22px/1.05 var(--f);letter-spacing:-.01em;color:#ffe2a8;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wk-next .cd small{display:block;font:400 11.5px var(--f);letter-spacing:0;color:var(--dim)}
+.wk-grid{display:grid;grid-template-columns:58px minmax(0,1fr);row-gap:3px;column-gap:8px;align-items:center}
+.wk-d{font-size:12px;color:var(--dim);text-align:right;white-space:nowrap}
+.wk-d.t{color:var(--ok);font-weight:700}
+.wk-d.we{color:#c9a7ff}
+.wk-row{position:relative;height:24px;border-radius:7px;background:
+  linear-gradient(90deg,rgba(90,110,200,.16) 0 25%,transparent 25% 91.66%,rgba(90,110,200,.16) 91.66%),rgba(255,255,255,.035)}
+.wk-row::before{content:"";position:absolute;inset:0;border-radius:inherit;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),rgba(255,255,255,.07) calc(25% - 1px) 25%)}
+.wk-row.t{box-shadow:inset 0 0 0 1px rgba(47,211,154,.3)}
+.wk-row .past{position:absolute;left:0;top:0;bottom:0;border-radius:7px 0 0 7px;background:rgba(0,0,0,.28)}
+.wk-row .now{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ok);box-shadow:0 0 8px var(--ok);border-radius:2px;z-index:2}
+.wk-dot{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;border:2px solid var(--pc);background:var(--pc);padding:0;z-index:1;transition:transform .15s}
+.wk-dot:active{transform:scale(1.3)}
+.wk-dot.off{background:transparent;opacity:.45;border-style:dashed}
+.wk-dot.done{background:transparent;opacity:.6}
+.wk-dot.done::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;font-size:9px;font-weight:800;color:var(--pc)}
+.wk-dot.nx{box-shadow:0 0 0 3px rgba(255,255,255,.14),0 0 16px var(--pc);animation:nx 2s ease-in-out infinite}
+@keyframes nx{50%{box-shadow:0 0 0 6px rgba(255,255,255,.05),0 0 22px var(--pc)}}
+.wk-h{grid-column:2;position:relative;height:16px;font-size:10.5px;color:#5d6879;font-variant-numeric:tabular-nums}
+.wk-h span{position:absolute;transform:translateX(-50%)}
+.wk-h span:first-child{transform:none}.wk-h span:last-child{transform:translateX(-100%)}
+.wk-leg{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12px;color:var(--dim)}
+.wk-leg i{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--pc);margin-right:6px;vertical-align:0}
+.wk-leg .off i{background:transparent;border:1.5px dashed var(--pc)}
+.plan{border-left:4px solid var(--pc,var(--line))}
+@media (max-width:560px){.wk-grid{grid-template-columns:44px minmax(0,1fr)}.wk-next .cd{font-size:18px}}
+@media (prefers-reduced-motion:reduce){.wk-dot.nx{animation:none}}
+
 /* editor sheet */
 .sheet{position:fixed;inset:0;z-index:8;background:rgba(5,8,14,.7);display:grid;place-items:center;padding:16px;animation:fade .25s}
 .sheet form{width:min(520px,100%);max-height:100%;overflow:auto;background:#121a28;border:1px solid var(--line);border-radius:24px;padding:22px;display:flex;flex-direction:column;gap:16px}
@@ -255,6 +293,7 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
   <div class="right">
     <section class="card">
       <div class="sched-h"><h2>Розклад</h2><button class="add" id="btnAdd">+ Додати</button></div>
+      <div class="week" id="week" hidden></div>
       <div class="plans" id="plans"></div>
       <p class="sched-note" id="schedNote">Планшет виконає це сам у потрібний час — навіть без інтернету, поки Пульт слухає.</p>
       <div class="ideas"><h4>Готові плани · торкніться, змініть час і збережіть</h4><div class="tpls" id="tpls"></div></div>
@@ -272,7 +311,8 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
         <span>Знайти планшет <em>· дзвін, світло й «Я тут!»</em></span>
         <span>Розклад <em>· щодня, у будні чи один раз</em></span>
         <span>Готові плани <em>· ранок, нічник, Небо ввечері</em></span>
-        <span class="new">Швидкі кнопки <em>· ліхтарик, яскравість, гучність просто на планшеті</em></span>
+        <span>Швидкі кнопки <em>· ліхтарик, яскравість, гучність просто на планшеті</em></span>
+        <span class="new">Тиждень <em>· розклад стрічкою й скільки до наступного</em></span>
       </div>
     </section>
     <div class="foot"><button class="chip" id="btnTest">Перевірити голосом</button><span class="ver" id="ver">Лабораторія Claude</span></div>
@@ -337,8 +377,12 @@ const fake = {
 fake.plans = [
   { name: 'Ранок', time: '07:00', days: '1111100', date: '', on: true, actions: [{ do: 'wake' }, { do: 'brightness', level: '60' }, { do: 'open', app: 'ua.nebo.vikno' }, { do: 'say', text: 'Доброго ранку! У Львові хмарно.' }] },
   { name: 'Неділя з Ебру', time: '10:30', days: '0000001', date: '', on: true, actions: [{ do: 'wake' }, { do: 'open', app: 'ua.nebo.ebru' }] },
+  { name: 'Небо ввечері', time: '20:00', days: '1111111', date: '', on: true, actions: [{ do: 'wake' }, { do: 'open', app: 'ua.nebo.widget' }] },
   { name: 'Нічник', time: '22:45', days: '1111111', date: '', on: false, actions: [{ do: 'brightness', level: '10' }, { do: 'volume', level: 15 }, { do: 'show', text: 'На добраніч' }] }
 ];
+{ const d = new Date(Date.now() + 2 * 864e5), z = n => String(n).padStart(2, '0');
+  fake.plans.splice(2, 0, { name: 'Подзвонити бабусі', time: '15:00', days: '', date: d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()), on: true,
+    actions: [{ do: 'wake' }, { do: 'show', text: 'Подзвонити бабусі 📞' }, { do: 'say', text: 'Час подзвонити бабусі' }] }); }
 const qs = new URLSearchParams(location.search);
 if (qs.get('plans') === '0') fake.plans = [];
 if (qs.get('state') === 'off') Object.assign(fake.st, { on: false, running: false, online: false, overlay: false, battery: false, notif: false, settings: false, status: 'Вимкнено' });
@@ -469,16 +513,73 @@ function nextRun(p) {
   }
   return p.date ? 'вже минуло' : '';
 }
+
+/* «Тиждень»: every plan as a dot on a 7-day × 24-hour ribbon */
+const PC = ['#ffc85a', '#5ec8ff', '#ff8a6b', '#b48cff', '#2fd39a', '#ff6fae', '#9be15d', '#ffd9a0'];
+function planColor(name) { let h = 0; for (const c of String(name).toLowerCase()) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PC[h % PC.length]; }
+const isoDay = d => { const x = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return x.toISOString().slice(0, 10); };
+function hm(n) { const h = Math.floor(n / 60), m = n % 60; return h ? h + ' год' + (m ? ' ' + m + ' хв' : '') : m + ' хв'; }
+const DLONG = ['понеділок', 'вівторок', 'середу', 'четвер', 'пʼятницю', 'суботу', 'неділю'];
+function renderWeek(list) {
+  const box = $('week');
+  if (!list.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), todayS = isoDay(now);
+  const days = [], occ = [];
+  for (let k = 0; k < 7; k++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k), ds = isoDay(d), dow = (d.getDay() + 6) % 7;
+    days.push({ k, d, ds, dow });
+    list.forEach((p, i) => {
+      const ok = p.date ? p.date === ds : (p.days || '')[dow] === '1';
+      if (!ok || !/^\d\d?:\d\d$/.test(p.time || '')) return;
+      const m = mins(p.time), done = k === 0 && (p.last === todayS || m < nm);
+      occ.push({ k, i, p, m, done, at: k * 1440 + m });
+    });
+  }
+  const next = occ.filter(o => o.p.on && !o.done && o.at >= nm).sort((a, b) => a.at - b.at)[0];
+  let head;
+  if (next) {
+    const left = next.at - nm, c = planColor(next.p.name), d = days[next.k];
+    const when = next.k === 0 ? 'сьогодні' : next.k === 1 ? 'завтра' : 'у ' + DLONG[d.dow];
+    // ring fills up as the plan comes closer (full day = empty ring)
+    const f = Math.max(0.04, 1 - Math.min(left, 1440) / 1440);
+    head = `<div class="wk-next"><div class="ring" style="--pc:${c};--f:${f.toFixed(3)}"><span>⏰</span></div>
+      <div><small>Далі за розкладом</small><b>${esc(next.p.name)}</b><small>${when} о ${esc(next.p.time)}</small></div>
+      <div class="cd">${left < 1 ? 'зараз' : hm(left)}<small>${left < 1 ? '' : 'залишилось'}</small></div></div>`;
+  } else {
+    head = `<div class="wk-next"><div class="ring"><span>💤</span></div><div><b>Цього тижня нічого не заплановано</b><small>усі плани на паузі або вже минули</small></div></div>`;
+  }
+  // dots that share a minute on the same day get nudged apart so both stay tappable
+  const rows = days.map(d => {
+    const mine = occ.filter(o => o.k === d.k).sort((a, b) => a.m - b.m);
+    let prev = -999, shift = 0;
+    const dots = mine.map(o => {
+      shift = o.m - prev < 25 ? shift + 1 : 0; prev = o.m;
+      const cls = ['wk-dot', o.p.on ? '' : 'off', o.done ? 'done' : '', o === next ? 'nx' : ''].join(' ').trim();
+      const left = (o.m / 1440 * 100).toFixed(2);
+      return `<button class="${cls}" style="--pc:${planColor(o.p.name)};left:calc(${left}% + ${shift * 9}px)" data-i="${o.i}"
+        title="${esc(o.p.time + ' · ' + o.p.name)}" aria-label="${esc(o.p.time + ' ' + o.p.name)}"></button>`;
+    }).join('');
+    const lab = d.k === 0 ? 'сьогодні' : d.k === 1 ? 'завтра' : DN[d.dow] + ' ' + d.d.getDate();
+    const extra = d.k === 0 ? `<div class="past" style="width:${(nm / 1440 * 100).toFixed(2)}%"></div><div class="now" style="left:${(nm / 1440 * 100).toFixed(2)}%"></div>` : '';
+    return `<div class="wk-d${d.k === 0 ? ' t' : d.dow > 4 ? ' we' : ''}">${lab}</div><div class="wk-row${d.k === 0 ? ' t' : ''}">${extra}${dots}</div>`;
+  }).join('');
+  const hours = '<div class="wk-h"><span style="left:0">00</span><span style="left:25%">06</span><span style="left:50%">12</span><span style="left:75%">18</span><span style="left:100%">24</span></div>';
+  const leg = '<div class="wk-leg">' + list.map(p => `<span class="${p.on ? '' : 'off'}" style="--pc:${planColor(p.name)}"><i></i>${esc(p.name)}${p.on ? '' : ' · пауза'}</span>`).join('') + '</div>';
+  box.innerHTML = head + '<div class="wk-grid">' + rows + '<div></div>' + hours + '</div>' + leg;
+  box.querySelectorAll('.wk-dot').forEach(b => b.onclick = () => openSheet(list[+b.dataset.i]));
+}
 let lastPlans = '';
 function renderPlans(force) {
   const raw = P.plans ? P.plans() : '[]';
   const key = raw + '|' + Math.floor(Date.now() / 60000);
   if (!force && key === lastPlans) return; lastPlans = key; lastTpl = null;
   let list = []; try { list = JSON.parse(raw); } catch (e) {}
+  try { renderWeek(list); } catch (e) { $('week').hidden = true; }
   $('plans').innerHTML = list.length ? list.map((p, i) => {
     const days = p.date ? `<span style="font-size:12px;color:#ffd27a">${esc(p.date.split('-').reverse().join('.'))} · один раз</span>`
       : DN.map((d, j) => `<i class="${(p.days || '')[j] === '1' ? 'y' : ''}">${d}</i>`).join('');
-    return `<div class="plan${p.on ? '' : ' off'}" data-i="${i}">
+    return `<div class="plan${p.on ? '' : ' off'}" data-i="${i}" style="--pc:${planColor(p.name)}">
       <div class="tm">${esc(p.time)}</div>
       <div><div class="nm">${esc(p.name)} <small>${esc(nextRun(p))}</small></div><div class="days">${days}</div></div>
       <div class="what">${esc((p.actions || []).map(actText).join(' · '))}</div>
