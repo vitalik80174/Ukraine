@@ -198,6 +198,18 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .wk-tip small{display:block;margin-top:3px;font:600 11px var(--f);color:var(--dim);text-align:center}
 .wk-tip::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--pc)}
 .wk-hint{margin:6px 0 0;font-size:12px;color:#6f7b8f}
+/* long-press on an empty spot → new plan at that time */
+.wk-row .past,.wk-row .now{pointer-events:none}
+.wk-row{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.wk-press{position:absolute;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;pointer-events:none;z-index:5;
+  background:conic-gradient(var(--ok) calc(var(--p,0)*360deg),rgba(255,255,255,.1) 0);-webkit-mask:radial-gradient(circle,transparent 11px,#000 12px);mask:radial-gradient(circle,transparent 11px,#000 12px)}
+.wk-press::after{content:"+";position:absolute;inset:0;display:grid;place-items:center;font:800 15px var(--f);color:var(--ok)}
+.wk-press.go{animation:pop .3s ease-out forwards}
+@keyframes pop{to{transform:scale(1.8);opacity:0}}
+.wk-press-tip{--pc:var(--ok)}
+.quick button.once{color:#ffd27a;border:1px dashed rgba(255,200,90,.45);border-radius:9px;padding:2px 9px}
+.quick button.once.y{background:rgba(255,200,90,.18);border-style:solid;font-weight:700}
+.dpick.dim button{opacity:.4}
 .toast .undo{margin-left:12px;background:none;border:0;color:var(--ok);font:700 14px var(--f);padding:2px 4px;cursor:pointer}
 
 /* editor sheet */
@@ -351,7 +363,7 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
     </div>
     <div>
       <div class="dpick" id="fDays"></div>
-      <div class="quick"><button type="button" data-d="1111111">щодня</button><button type="button" data-d="1111100">будні</button><button type="button" data-d="0000011">вихідні</button></div>
+      <div class="quick"><button type="button" data-d="1111111">щодня</button><button type="button" data-d="1111100">будні</button><button type="button" data-d="0000011">вихідні</button><button type="button" class="once" id="fOnce" hidden></button></div>
     </div>
     <div class="todo">
       <label class="t"><input type="checkbox" id="cWake" checked><span>Розбудити екран</span></label>
@@ -580,9 +592,55 @@ function renderWeek(list) {
   }).join('');
   const hours = '<div class="wk-h"><span style="left:0">00</span><span style="left:25%">06</span><span style="left:50%">12</span><span style="left:75%">18</span><span style="left:100%">24</span></div>';
   const leg = '<div class="wk-leg">' + list.map(p => `<span class="${p.on ? '' : 'off'}" style="--pc:${planColor(p.name)}"><i></i>${esc(p.name)}${p.on ? '' : ' · пауза'}</span>`).join('') + '</div>';
-  const hint = '<p class="wk-hint">↔ Тягніть крапку пальцем, щоб змінити час · одноразовий план можна перетягнути й на інший день</p>';
+  const hint = '<p class="wk-hint">↔ Тягніть крапку, щоб змінити час · ✚ притримайте палець на порожньому місці — новий план на цей час</p>';
   box.innerHTML = head + '<div class="wk-grid">' + rows + '<div></div>' + hours + '</div>' + leg + hint;
   box.querySelectorAll('.wk-dot').forEach(b => wkDrag(b, list, days));
+  box.querySelectorAll('.wk-row').forEach((rw, j) => wkHold(rw, days[j]));
+}
+/* hold a finger on an empty spot of a day row: a ring fills up, then the editor opens with that day and time */
+function wkHold(rw, day) {
+  let h = null;
+  const stop = go => {
+    if (!h) return; cancelAnimationFrame(h.raf); clearTimeout(h.to);
+    const ring = h.ring;
+    if (go) { ring.classList.add('go'); setTimeout(() => ring.remove(), 300); } else ring.remove();
+    h.tip.remove(); h = null;
+  };
+  rw.addEventListener('pointerdown', e => {
+    if (e.button > 0 || e.target !== rw || wkDragging) return;
+    const r = rw.getBoundingClientRect();
+    let m = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 1440 / 5) * 5;
+    if (m >= 1440) m = 1435;
+    const left = (m / 1440 * 100).toFixed(2) + '%';
+    const ring = document.createElement('i'); ring.className = 'wk-press'; ring.style.left = left;
+    const tip = document.createElement('div'); tip.className = 'wk-tip wk-press-tip';
+    tip.style.left = 'clamp(34px,' + left + ',calc(100% - 34px))';
+    tip.innerHTML = hhmm(m) + '<small>' + (day.k === 0 ? 'сьогодні' : day.k === 1 ? 'завтра' : DN[day.dow] + ' ' + day.d.getDate()) + '</small>';
+    rw.append(ring, tip);
+    h = { x: e.clientX, y: e.clientY, id: e.pointerId, ring, tip, t0: performance.now() };
+    const HOLD = 550;
+    const tick = () => { if (!h) return; ring.style.setProperty('--p', Math.min(1, (performance.now() - h.t0) / HOLD).toFixed(3)); h.raf = requestAnimationFrame(tick); };
+    h.raf = requestAnimationFrame(tick);
+    h.to = setTimeout(() => {
+      stop(true);
+      try { navigator.vibrate && navigator.vibrate(25); } catch (_) {}
+      openNewAt(hhmm(m), day);
+    }, HOLD);
+  });
+  rw.addEventListener('pointermove', e => { if (h && e.pointerId === h.id && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 9) stop(false); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => rw.addEventListener(t, e => { if (h && e.pointerId === h.id) stop(false); }));
+  rw.addEventListener('contextmenu', e => e.preventDefault());
+}
+function openNewAt(time, day) {
+  openSheet(null);
+  $('fTime').value = time;
+  $('sheetTitle').textContent = 'Новий план · ' + (day.k === 0 ? 'сьогодні' : day.k === 1 ? 'завтра' : 'у ' + DLONG[day.dow]) + ' о ' + time;
+  onceDay = day;
+  fDays = '0000000'.split('').map((_, j) => j === day.dow ? '1' : '0').join('');
+  // a spot still ahead of us → «один раз» by default; earlier today → every such weekday
+  const now = new Date(), past = day.k === 0 && mins(time) <= now.getHours() * 60 + now.getMinutes();
+  fDate = past ? '' : day.ds;
+  paintDays();
 }
 /* drag a dot sideways → new time (5-minute steps); a one-time plan can also go up/down to another day */
 let wkDragging = false;
@@ -687,12 +745,17 @@ function renderPlans(force) {
 }
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 
-let fDays = '1111100', editing = null;
+let fDays = '1111100', editing = null, fDate = '', onceDay = null;
 function paintDays() {
+  const o = $('fOnce');
+  if (onceDay || fDate) { o.hidden = false; o.textContent = 'один раз · ' + (fDate || onceDay.ds).split('-').reverse().slice(0, 2).join('.'); }
+  else o.hidden = true;
+  o.classList.toggle('y', !!fDate); $('fDays').classList.toggle('dim', !!fDate);
   $('fDays').innerHTML = DN.map((d, j) => `<button type="button" class="${fDays[j] === '1' ? 'y' : ''}" data-j="${j}">${d}</button>`).join('');
-  $('fDays').querySelectorAll('button').forEach(b => b.onclick = () => { const a = fDays.split(''); a[b.dataset.j] = a[b.dataset.j] === '1' ? '0' : '1'; fDays = a.join(''); paintDays(); });
+  $('fDays').querySelectorAll('button').forEach(b => b.onclick = () => { const a = fDays.split(''); a[b.dataset.j] = a[b.dataset.j] === '1' ? '0' : '1'; fDays = a.join(''); fDate = ''; paintDays(); });
 }
-document.querySelectorAll('.quick button').forEach(b => b.onclick = () => { fDays = b.dataset.d; paintDays(); });
+document.querySelectorAll('.quick button[data-d]').forEach(b => b.onclick = () => { fDays = b.dataset.d; fDate = ''; paintDays(); });
+$('fOnce').onclick = () => { fDate = fDate ? '' : (onceDay ? onceDay.ds : fDate); paintDays(); };
 $('fApp').innerHTML = Object.entries(APPS).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join('');
 $('fBright').oninput = () => { $('oBright').textContent = $('fBright').value + '%'; $('cBright').checked = true; };
 $('fVol').oninput = () => { $('oVol').textContent = $('fVol').value + '%'; $('cVol').checked = true; };
@@ -705,7 +768,10 @@ function openSheet(p, tpl) {
   const acts = p ? p.actions || [] : [{ do: 'wake' }, { do: 'open', app: 'ua.nebo.vikno' }];
   const get = d => acts.find(a => a.do === d);
   $('fTime').value = p ? p.time : '07:30'; $('fName').value = p ? p.name : '';
-  fDays = p && !p.date ? p.days : '1111100'; paintDays();
+  fDays = p && !p.date ? p.days : '1111100';
+  fDate = !tpl && p && p.date ? p.date : ''; onceDay = fDate ? { ds: fDate } : null;
+  if (fDate) { const dd = new Date(fDate + 'T12:00'); fDays = '0000000'.split('').map((_, j) => j === (dd.getDay() + 6) % 7 ? '1' : '0').join(''); }
+  paintDays();
   $('cWake').checked = !!get('wake');
   const br = get('brightness'); $('cBright').checked = !!br; $('fBright').value = br && br.level !== 'auto' ? br.level : 60; $('oBright').textContent = $('fBright').value + '%';
   const vo = get('volume'); $('cVol').checked = !!vo; $('fVol').value = vo ? vo.level : 40; $('oVol').textContent = $('fVol').value + '%';
@@ -731,13 +797,14 @@ $('planForm').onsubmit = e => {
   // keep anything Claude added that this simple editor can't show (volume, torch…)
   if (editing) (editing.actions || []).forEach(a => { if (!['wake', 'brightness', 'volume', 'open', 'say', 'show'].includes(a.do)) actions.push(a); });
   if (!$('fTime').value) return $('fErr').textContent = 'Вкажіть час';
-  if (!fDays.includes('1')) return $('fErr').textContent = 'Оберіть хоча б один день';
+  if (!fDate && !fDays.includes('1')) return $('fErr').textContent = 'Оберіть хоча б один день';
   if (!actions.length) return $('fErr').textContent = 'Позначте, що зробити';
   const name = $('fName').value.trim() || $('fTime').value;
   if (editing && editing.name.toLowerCase() !== name.toLowerCase()) P.removePlan(editing.name);
-  const line = P.addPlan(JSON.stringify({ name, time: $('fTime').value, days: fDays, actions }));
+  const q = { name, time: $('fTime').value, days: fDays, actions }; if (fDate) q.date = fDate;
+  const line = P.addPlan(JSON.stringify(q));
   if (String(line).startsWith('✗')) return $('fErr').textContent = String(line).slice(2);
-  $('sheet').hidden = true; renderPlans(true); toast('Збережено: «' + name + '» о ' + $('fTime').value);
+  $('sheet').hidden = true; renderPlans(true); toast('Збережено: «' + name + '» ' + (fDate ? fDate.split('-').reverse().slice(0, 2).join('.') + ' ' : '') + 'о ' + $('fTime').value);
 };
 
 // ---------- «Готові плани»: a tap opens the editor already filled in — change the time and save ----------
