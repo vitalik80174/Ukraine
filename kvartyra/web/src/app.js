@@ -498,9 +498,10 @@ M.ext.onBeforeCompile = paintShader; M.ext.customProgramCacheKey = () => 'kv-ext
 const ceilData = new Uint8Array(PTW * PTH * 4);
 const ceilTex = new THREE.DataTexture(ceilData, PTW, PTH, THREE.RGBAFormat);
 ceilTex.colorSpace = THREE.SRGBColorSpace; ceilTex.magFilter = ceilTex.minFilter = THREE.NearestFilter; ceilTex.generateMipmaps = false; ceilTex.needsUpdate = true;
+const ceilU = { value: ceilTex }; // shared, so the side-by-side comparison can swap in another scheme's ceilings for one half of the screen
 ceiling.material.customProgramCacheKey = () => 'kv-ceil-paint';
 ceiling.material.onBeforeCompile = sh => {
-  sh.uniforms.uCeilP = { value: ceilTex }; sh.uniforms.uPaintBox = paintU.box;
+  sh.uniforms.uCeilP = ceilU; sh.uniforms.uPaintBox = paintU.box;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vKcW;').replace('#include <project_vertex>', '#include <project_vertex>\nvKcW = (modelMatrix * vec4(transformed, 1.0)).xz;');
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vKcW;\nuniform sampler2D uCeilP;\nuniform vec4 uPaintBox;')
     .replace('#include <color_fragment>', '#include <color_fragment>\n{ vec2 kq = (vKcW - uPaintBox.xy) * uPaintBox.zw; vec4 kc = texture2D(uCeilP, clamp(kq, 0.0, 1.0)); diffuseColor.rgb = mix(diffuseColor.rgb, kc.rgb, kc.a); }');
@@ -679,8 +680,8 @@ function styleFloor(f, key) {
   }
   return styleFloorMats.get(k);
 }
-function floorKeyFor(f) {
-  const own = paintSet.floors[f.room]; if (own && FLOOR_MAKERS[own]) return own;
+function floorKeyFor(f, ps = paintSet) {
+  const own = ps.floors[f.room]; if (own && FLOOR_MAKERS[own]) return own;
   const S = STYLES.find(st => st.id === look);
   return look === 'raw' ? 'concrete' : S.wall ? (S.floors[f.room] || S.floors[f.as] || 'oak') : f.key;
 }
@@ -1275,8 +1276,13 @@ const listFor = tab => tab === 'floors' ? FLOORS : tab === 'ceil' ? CEILS : PAIN
 const hex6 = c => '#' + c.toString(16).padStart(6, '0');
 const roomAt = (x, z) => P.rooms.find(r => r.rects.some(([x1, z1, x2, z2]) => x >= x1 && x <= x2 && z >= z1 && z <= z2));
 function rebuildPaintTex() {
+  fillPaint(paintSet, paintData, ceilData, accU.a.value, accU.b.value); accU.n.value = paintSet.acc.length;
+  paintTex.needsUpdate = ceilTex.needsUpdate = true;
+  invalidate();
+}
+function fillPaint(ps, pData, cData, accA, accB) { // a scheme → wall and ceiling textures over the plan + accent-wall uniforms
   // ceilings first spill 12 cm into the walls around them (only where no room is), so the ceiling has no white seam at the edges
-  for (const [data, set, grows] of [[paintData, paintSet.walls, [0]], [ceilData, paintSet.ceil, [0.12, 0]]]) {
+  for (const [data, set, grows] of [[pData, ps.walls, [0]], [cData, ps.ceil, [0.12, 0]]]) {
     data.fill(0);
     for (const grow of grows) for (const r of P.rooms) {
       const c = set[r.name]; if (typeof c !== 'number') continue;
@@ -1291,14 +1297,11 @@ function rebuildPaintTex() {
       }
     }
   }
-  paintTex.needsUpdate = ceilTex.needsUpdate = true;
   const col = new THREE.Color();
-  paintSet.acc.forEach((w, i) => {
+  ps.acc.forEach((w, i) => {
     col.setHex(w.col); // sRGB hex → linear working colour, like the texture
-    accU.a.value[i].set(w.ax === 'x' ? 1 : 0, w.c, w.a, w.b); accU.b.value[i].set(col.r, col.g, col.b, w.s);
+    accA[i].set(w.ax === 'x' ? 1 : 0, w.c, w.a, w.b); accB[i].set(col.r, col.g, col.b, w.s);
   });
-  accU.n.value = paintSet.acc.length;
-  invalidate();
 }
 // accent wall from a tap: the wall face that was hit, along the stretch where the room it faces continues
 const fmtM = v => v.toFixed(2).replace('.', ',');
@@ -1354,7 +1357,7 @@ function lidShow() { // the see-through ceilings over the doll-house, only while
   if (ceilLid.visible !== on) { ceilLid.visible = on; invalidate(); }
 }
 function paintBar() {
-  const bar = $('paintbar'); bar.hidden = !paintOn; lidShow(); if (!paintOn) return;
+  const bar = $('paintbar'); bar.hidden = !paintOn; lidShow(); if (!paintOn || paintTab !== 'vars') cmpEnd(); if (!paintOn) return;
   bar.querySelectorAll('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === paintTab));
   bar.classList.toggle('calc', paintTab === 'calc' || paintTab === 'vars'); $('bPaint').classList.toggle('on', paintOn);
   if (paintTab === 'calc') { $('paintReset').hidden = true; calcBar(); return; }
@@ -1455,13 +1458,15 @@ const fmtDay = t => { const d = new Date(t); return d.getDate() + ' ' + ['січ
 function useScheme(ps) { paintSet = normPaint(JSON.parse(JSON.stringify(ps))); savePaint(); rebuildPaintTex(); applyFloors(); }
 function varsBar() {
   const cur = paintKey(paintSet), active = paintVars.find(v => paintKey(v.set) === cur), full = paintVars.length >= VARS_MAX;
-  const card = v => `<button class="card vcard${active === v ? ' on' : ''}" data-v="${v.id}">${miniPlan(v.set)}
-    <b>Варіант ${v.n}${active === v ? ' <small>зараз</small>' : ''}<span class="x" data-del="${v.id}">×</span></b><span>${varSummary(v.set)}</span><span class="dim">${fmtDay(v.t)}</span></button>`;
+  const rt = v => cmp && cmp.id === v.id;
+  const card = v => `<button class="card vcard${active === v ? ' on' : ''}${rt(v) ? ' onb' : ''}" data-v="${v.id}">${miniPlan(v.set)}
+    <b>Варіант ${v.n}${active === v ? ` <small>${cmp ? 'ліворуч' : 'зараз'}</small>` : rt(v) ? ' <small class="r">праворуч</small>' : ''}<span class="x" data-del="${v.id}">×</span></b><span>${varSummary(v.set)}</span><span class="dim">${fmtDay(v.t)}</span></button>`;
   $('paintSw').innerHTML = (active ? '' : `<button class="card vcard vnew${full ? ' off' : ''}" id="varSave">${miniPlan(paintSet)}<b>＋ Зберегти</b><span>${full ? 'місця немає — видаліть один' : 'поточні кольори'}</span></button>`) + paintVars.map(card).join('');
   $('paintSw').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', e => {
     const v = paintVars.find(u => u.id === b.dataset.v); if (!v) return;
-    if (e.target.dataset.del) { paintVars = paintVars.filter(u => u !== v); saveVars(); varsMsg = `«Варіант ${v.n}» видалено`; varsBar(); return; }
+    if (e.target.dataset.del) { paintVars = paintVars.filter(u => u !== v); saveVars(); if (cmp && cmp.id === v.id) cmpEnd(); varsMsg = `«Варіант ${v.n}» видалено`; varsBar(); return; }
     if (v === active) return;
+    if (cmp) { cmpRight(v); varsMsg = `Праворуч тепер <b>Варіант ${v.n}</b> — тягніть повзунок, щоб порівняти`; varsBar(); return; }
     if (!paintVars.some(u => paintKey(u.set) === cur)) varsUndo = JSON.parse(JSON.stringify(paintSet)); // unsaved scheme — keep it for «Як було»
     useScheme(v.set); varsMsg = `<b>Варіант ${v.n}</b> на квартирі — торкайтесь карток по черзі, щоб порівняти`; varsBar();
   }));
@@ -1473,14 +1478,73 @@ function varsBar() {
   });
   const chips = [];
   if (varsUndo && paintKey(varsUndo) !== cur) chips.push('<button class="rc" id="varUndo">↩ Як було (незбережене)</button>');
-  if (active) chips.push(`<button class="rc" id="varNew">＋ Новий варіант з цього</button>`);
+  if (cmp) chips.push('<button class="rc" id="cmpSwap">⇄ Поміняти сторони</button>', '<button class="rc" id="cmpOff">✕ Закрити порівняння</button>');
+  else if (paintVars.some(v => paintKey(v.set) !== cur)) chips.push('<button class="rc hot" id="cmpOn">⇆ Порівняти поруч</button>');
+  if (active && !cmp) chips.push(`<button class="rc" id="varNew">＋ Новий варіант з цього</button>`);
   chips.push(`<span class="rnote">${paintVars.length} з ${VARS_MAX} · кожне планування має свої варіанти</span>`);
   $('paintRooms').innerHTML = chips.join('');
   if ($('varUndo')) $('varUndo').addEventListener('click', () => { useScheme(varsUndo); varsUndo = null; varsMsg = 'Повернуто те, що було до варіантів'; varsBar(); });
+  if ($('cmpOn')) $('cmpOn').addEventListener('click', () => { // the right half starts with the next variant after the one on the flat
+    const i = paintVars.findIndex(v => v === active), list = paintVars.slice(i + 1).concat(paintVars.slice(0, i + 1)).filter(v => paintKey(v.set) !== cur);
+    if (list.length) cmpRight(list[0]); varsBar(); });
+  if ($('cmpOff')) $('cmpOff').addEventListener('click', () => { cmpEnd(); varsBar(); });
+  if ($('cmpSwap')) $('cmpSwap').addEventListener('click', () => {
+    const left = JSON.parse(JSON.stringify(paintSet)), lv = paintVars.find(v => paintKey(v.set) === cur);
+    if (!lv) varsUndo = left;
+    useScheme(cmp.set); cmpRight(lv || { id: 'cur', set: left }); varsBar(); });
+  if (cmp) cmpShow();
   if ($('varNew')) $('varNew').addEventListener('click', () => { paintTab = 'walls'; paintLast = null; varsMsg = null; paintBar(); });
-  $('paintMsg').innerHTML = varsMsg || (paintVars.length ? (active ? `На квартирі — <b>Варіант ${active.n}</b>. Змініть щось у «Стінах» чи «Підлозі» — і збережіть як новий` : 'Поточні кольори ще не збережені — «Зберегти», щоб не загубити')
+  const [cl, cr] = cmp ? cmpLabels() : [];
+  $('paintMsg').innerHTML = varsMsg || (cmp ? `Ліворуч — <b>${cl}</b>, праворуч — <b>${cr}</b>. Тягніть повзунок; інша картка — стане праворуч` : paintVars.length ? (active ? `На квартирі — <b>Варіант ${active.n}</b>. Змініть щось у «Стінах» чи «Підлозі» — і збережіть як новий` : 'Поточні кольори ще не збережені — «Зберегти», щоб не загубити')
     : 'Збережіть кілька варіантів ремонту й перемикайте їх одним дотиком');
   varsMsg = null;
+}
+
+/* ================= compare: two schemes side by side, split by a line you can drag ================= */
+// The left half shows what is on the flat (paintSet), the right half another scheme. Both halves are the same scene and camera:
+// the right one is drawn with its own wall/ceiling textures, accent uniforms and floor materials swapped in for that draw only.
+// Test: ?painton=1&ptab=vars&pvars=[…]&cmp=<index of the right variant>&split=0.5
+const cmpP = new Uint8Array(PTW * PTH * 4), cmpC = new Uint8Array(PTW * PTH * 4);
+const mkTex = d => { const t = new THREE.DataTexture(d, PTW, PTH, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; return t; };
+const cmpPTex = mkTex(cmpP), cmpCTex = mkTex(cmpC);
+const cmpA = Array.from({ length: ACC_MAX }, () => new THREE.Vector4()), cmpB = Array.from({ length: ACC_MAX }, () => new THREE.Vector4());
+let cmp = null; // { id (variant on the right), set, floors: [material per floorMats], split 0..1 }
+function cmpRight(v) {
+  const set = normPaint(JSON.parse(JSON.stringify(v.set)));
+  fillPaint(set, cmpP, cmpC, cmpA, cmpB); cmpPTex.needsUpdate = cmpCTex.needsUpdate = true;
+  cmp = { id: v.id, set, n: set.acc.length, split: cmp ? cmp.split : +store.get('cmpSplit', 0.5) || 0.5 };
+  cmpShow(); invalidate();
+}
+function cmpEnd() { if (!cmp) return; cmp = null; cmpShow(); invalidate(); }
+function cmpLabels() {
+  const cur = paintKey(paintSet), L = paintVars.find(v => paintKey(v.set) === cur), R = cmp && paintVars.find(v => v.id === cmp.id);
+  return [L ? 'Варіант ' + L.n : 'Незбережене', R ? 'Варіант ' + R.n : 'Незбережене'];
+}
+function cmpShow() {
+  const el = $('cmp'); el.hidden = !cmp; document.body.classList.toggle('comparing', !!cmp); if (!cmp) return;
+  el.style.setProperty('--x', (cmp.split * 100).toFixed(2) + '%');
+  const [l, r] = cmpLabels(); $('cmpL').textContent = l; $('cmpR').textContent = r;
+}
+function drawCompare() {
+  const sz = renderer.getSize(new THREE.Vector2()), w = sz.x, h = sz.y, sx = Math.round(w * cmp.split);
+  renderer.setScissorTest(true);
+  renderer.setScissor(0, 0, sx, h); renderer.render(scene, camera);
+  // swap the right-hand scheme in, draw the other half, put everything back
+  const keep = { p: paintU.tex.value, c: ceilU.value, a: accU.a.value, b: accU.b.value, n: accU.n.value, lid: ceilLid.material.map, fl: floorMats.map(f => f.m.material) };
+  paintU.tex.value = cmpPTex; ceilU.value = cmpCTex; ceilLid.material.map = cmpCTex; accU.a.value = cmpA; accU.b.value = cmpB; accU.n.value = cmp.n;
+  floorMats.forEach(f => { f.m.material = styleFloor(f, floorKeyFor(f, cmp.set)); });
+  renderer.setScissor(sx, 0, w - sx, h); renderer.render(scene, camera);
+  paintU.tex.value = keep.p; ceilU.value = keep.c; ceilLid.material.map = keep.lid; accU.a.value = keep.a; accU.b.value = keep.b; accU.n.value = keep.n;
+  floorMats.forEach((f, i) => { f.m.material = keep.fl[i]; });
+  renderer.setScissorTest(false);
+}
+{ // drag the round handle (or the line) to move the split
+  const hd = $('cmpH'); let drag = null;
+  hd.addEventListener('pointerdown', e => { if (!cmp) return; drag = e.pointerId; hd.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation(); });
+  hd.addEventListener('pointermove', e => { if (drag !== e.pointerId || !cmp) return;
+    cmp.split = Math.min(0.92, Math.max(0.08, e.clientX / innerWidth)); cmpShow(); invalidate(); });
+  const up = e => { if (drag === e.pointerId) { drag = null; store.set('cmpSplit', cmp ? cmp.split : 0.5); } };
+  hd.addEventListener('pointerup', up); hd.addEventListener('pointercancel', up);
 }
 rebuildPaintTex();
 
@@ -1637,7 +1701,8 @@ function resize() {
 addEventListener('resize', resize);
 
 /* ================= loop ================= */
-setMode(mode); applyLight(); applyFinish(); renderDiary(); rebuildTape(); if (Q.get('tapeon')) setTape(true); if (Q.get('painton')) { if (Q.get('ptab')) paintTab = Q.get('ptab'); setPaint(true); }
+setMode(mode); applyLight(); applyFinish(); renderDiary(); rebuildTape(); if (Q.get('tapeon')) setTape(true); if (Q.get('painton')) { if (Q.get('ptab')) paintTab = Q.get('ptab'); setPaint(true);
+  if (Q.get('cmp') != null && paintTab === 'vars' && paintVars[+Q.get('cmp')]) { cmpRight(paintVars[+Q.get('cmp')]); if (Q.get('split')) { cmp.split = +Q.get('split'); cmpShow(); } varsBar(); } }
 if (LAYOUT === 'closet') document.querySelector('.title p').textContent = '77,3 м² · дві кімнати · з гардеробною';
 if (Q.get('dist')) orbit.dist = +Q.get('dist');
 let last = performance.now(), streak = 0, ema = 16, tuneN = 0;
@@ -1702,7 +1767,7 @@ function loop(t) {
   if (moving) tune(rawDt); else streak = 0;
   updateCamera();
   if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  renderer.render(scene, camera); frames++;
+  if (cmp) drawCompare(); else renderer.render(scene, camera); frames++;
   drawLabels(); drawTags(!moving); drawTape(); drawMinimap();
 }
 let lastTouch = 0; cv.addEventListener('pointerdown', () => lastTouch = performance.now());
@@ -1710,4 +1775,4 @@ const idle = t => t - lastTouch > 8000;
 setQuality(quality, true);
 requestAnimationFrame(loop);
 setInterval(() => store.set('yaw', orbit.yaw), 5000);
-window.__kv = { estimate, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
+window.__kv = { estimate, cmp: () => cmp, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
