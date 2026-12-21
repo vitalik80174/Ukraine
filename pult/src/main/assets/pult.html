@@ -198,6 +198,18 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .wk-tip small{display:block;margin-top:3px;font:600 11px var(--f);color:var(--dim);text-align:center}
 .wk-tip::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--pc)}
 .wk-hint{margin:6px 0 0;font-size:12px;color:#6f7b8f}
+/* «Лупа»: zoom the hours of the ribbon (chips or two-finger pinch) */
+.wk-zoom{display:flex;align-items:center;gap:6px;margin:0 0 8px;flex-wrap:wrap}
+.wk-zoom .zl{font-size:12px;color:var(--dim);margin-right:2px}
+.wk-zoom button{border:1px solid var(--line);background:rgba(255,255,255,.04);color:#cdd6e4;font:600 12.5px var(--f);padding:4px 11px;border-radius:999px;cursor:pointer}
+.wk-zoom button.y{background:rgba(47,211,154,.16);border-color:rgba(47,211,154,.55);color:#bff5df}
+.wk-zoom .win{margin-left:auto;font:800 12.5px var(--f);color:#ffe2a8;font-variant-numeric:tabular-nums}
+.week.zoomed .wk-row::before{display:none}
+.wk-grid{touch-action:pan-y}
+.wk-more{position:absolute;top:50%;transform:translateY(-50%);font:700 10.5px var(--f);color:var(--pc,#9aa6b8);pointer-events:none;z-index:1;opacity:.9;white-space:nowrap}
+.wk-more.l{left:4px}.wk-more.r{right:4px}
+.week.pinching .wk-dot{transition:none}
+@media (max-width:560px){.wk-zoom{gap:5px}.wk-zoom .zl{display:none}.wk-zoom button{padding:4px 9px;font-size:12px}}
 /* long-press on an empty spot → new plan at that time */
 .wk-row .past,.wk-row .now{pointer-events:none}
 .wk-row{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
@@ -546,8 +558,27 @@ function planColor(name) { let h = 0; for (const c of String(name).toLowerCase()
 const isoDay = d => { const x = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return x.toISOString().slice(0, 10); };
 function hm(n) { const h = Math.floor(n / 60), m = n % 60; return h ? h + ' год' + (m ? ' ' + m + ' хв' : '') : m + ' хв'; }
 const DLONG = ['понеділок', 'вівторок', 'середу', 'четвер', 'пʼятницю', 'суботу', 'неділю'];
+/* the visible slice of the day on the ribbon, in minutes (whole day by default) */
+const WZ = { 'Доба': [0, 1440], 'Ранок': [300, 660], 'День': [600, 1080], 'Вечір': [1020, 1440] };
+let WV = (() => { try { const v = store.get('wkView', null); if (v && v[1] - v[0] >= 120 && v[0] >= 0 && v[1] <= 1440) return v; } catch (e) {} return [0, 1440]; })();
+const wPct = m => (m - WV[0]) / (WV[1] - WV[0]) * 100;
+const wMin = frac => WV[0] + Math.max(0, Math.min(1, frac)) * (WV[1] - WV[0]);
+function wkTicks() {
+  const span = WV[1] - WV[0], st = span <= 180 ? 30 : span <= 420 ? 60 : span <= 780 ? 120 : span <= 1000 ? 180 : 360, t = [];
+  for (let m = Math.ceil(WV[0] / st) * st; m <= WV[1]; m += st) t.push(m);
+  return t;
+}
+function wkRowBg() {
+  // night bands (0–6, 22–24) and hour lines, recomputed for the visible slice
+  const c = v => Math.max(0, Math.min(100, wPct(v))).toFixed(2) + '%', n = 'rgba(90,110,200,.16)';
+  const night = `linear-gradient(90deg,${n} 0 ${c(360)},transparent ${c(360)} ${c(1320)},${n} ${c(1320)})`;
+  const lines = wkTicks().filter(m => m > WV[0] && m < WV[1]).map(m => { const p = wPct(m).toFixed(2);
+    return `linear-gradient(90deg,transparent calc(${p}% - 1px),rgba(255,255,255,.08) calc(${p}% - 1px) ${p}%,transparent ${p}%)`; });
+  return [...lines, night, 'rgba(255,255,255,.035)'].join(',');
+}
 function renderWeek(list) {
   const box = $('week');
+  wkList = list;
   if (!list.length) { box.hidden = true; return; }
   box.hidden = false;
   const now = new Date(), nm = now.getHours() * 60 + now.getMinutes(), todayS = isoDay(now);
@@ -580,20 +611,33 @@ function renderWeek(list) {
     const mine = occ.filter(o => o.k === d.k).sort((a, b) => a.m - b.m);
     let prev = -999, shift = 0;
     const dots = mine.map(o => {
-      shift = o.m - prev < 25 ? shift + 1 : 0; prev = o.m;
+      shift = o.m - prev < 25 * (WV[1] - WV[0]) / 1440 ? shift + 1 : 0; prev = o.m;
       const cls = ['wk-dot', o.p.on ? '' : 'off', o.done ? 'done' : '', o === next ? 'nx' : ''].join(' ').trim();
-      const left = (o.m / 1440 * 100).toFixed(2);
+      if (o.m < WV[0] || o.m > WV[1]) return '';
+      const left = wPct(o.m).toFixed(2);
       return `<button class="${cls}" style="--pc:${planColor(o.p.name)};left:calc(${left}% + ${shift * 9}px)" data-i="${o.i}"
         title="${esc(o.p.time + ' · ' + o.p.name)}" aria-label="${esc(o.p.time + ' ' + o.p.name)}"></button>`;
     }).join('');
     const lab = d.k === 0 ? 'сьогодні' : d.k === 1 ? 'завтра' : DN[d.dow] + ' ' + d.d.getDate();
-    const extra = d.k === 0 ? `<div class="past" style="width:${(nm / 1440 * 100).toFixed(2)}%"></div><div class="now" style="left:${(nm / 1440 * 100).toFixed(2)}%"></div>` : '';
-    return `<div class="wk-d${d.k === 0 ? ' t' : d.dow > 4 ? ' we' : ''}">${lab}</div><div class="wk-row${d.k === 0 ? ' t' : ''}">${extra}${dots}</div>`;
+    const np = Math.max(0, Math.min(100, wPct(nm))).toFixed(2);
+    const extra = d.k === 0 ? `<div class="past" style="width:${np}%"></div>` + (nm >= WV[0] && nm <= WV[1] ? `<div class="now" style="left:${np}%"></div>` : '') : '';
+    // plans hidden outside the zoomed slice: a small «‹2» / «3›» at the edge
+    const lo = mine.filter(o => o.m < WV[0]), hi = mine.filter(o => o.m > WV[1]);
+    const more = (lo.length ? `<span class="wk-more l" style="--pc:${planColor(lo[lo.length - 1].p.name)}">‹${lo.length > 1 ? lo.length : ''}</span>` : '')
+      + (hi.length ? `<span class="wk-more r" style="--pc:${planColor(hi[0].p.name)}">${hi.length > 1 ? hi.length : ''}›</span>` : '');
+    return `<div class="wk-d${d.k === 0 ? ' t' : d.dow > 4 ? ' we' : ''}">${lab}</div><div class="wk-row${d.k === 0 ? ' t' : ''}" style="background:${wkRowBg()}">${extra}${more}${dots}</div>`;
   }).join('');
-  const hours = '<div class="wk-h"><span style="left:0">00</span><span style="left:25%">06</span><span style="left:50%">12</span><span style="left:75%">18</span><span style="left:100%">24</span></div>';
+  const tk = wkTicks();
+  const hours = '<div class="wk-h">' + tk.map((m, j) => `<span style="left:${wPct(m).toFixed(2)}%;transform:translateX(${wPct(m) < 3 ? '0' : wPct(m) > 97 ? '-100%' : '-50%'})">${pad2(Math.floor(m / 60))}${m % 60 ? ':' + pad2(m % 60) : ''}</span>`).join('') + '</div>';
+  const zk = Object.keys(WZ).find(k => WZ[k][0] === WV[0] && WZ[k][1] === WV[1]);
+  const zoom = '<div class="wk-zoom"><span class="zl">🔍 Години:</span>' + Object.keys(WZ).map(k => `<button data-z="${k}" class="${k === zk ? 'y' : ''}">${k}</button>`).join('')
+    + `<span class="win">${hhmm(WV[0])}–${WV[1] === 1440 ? '24:00' : hhmm(WV[1])}</span></div>`;
+  box.classList.toggle('zoomed', WV[0] > 0 || WV[1] < 1440);
   const leg = '<div class="wk-leg">' + list.map(p => `<span class="${p.on ? '' : 'off'}" style="--pc:${planColor(p.name)}"><i></i>${esc(p.name)}${p.on ? '' : ' · пауза'}</span>`).join('') + '</div>';
-  const hint = '<p class="wk-hint">↔ Тягніть крапку, щоб змінити час · ✚ притримайте палець на порожньому місці — новий план на цей час</p>';
-  box.innerHTML = head + '<div class="wk-grid">' + rows + '<div></div>' + hours + '</div>' + leg + hint;
+  const hint = '<p class="wk-hint">↔ Тягніть крапку, щоб змінити час · ✚ притримайте палець на порожньому місці — новий план на цей час · 🤏 розведіть два пальці — години більші</p>';
+  box.innerHTML = head + zoom + '<div class="wk-grid">' + rows + '<div></div>' + hours + '</div>' + leg + hint;
+  box.querySelectorAll('.wk-zoom button').forEach(b => b.onclick = () => wkSetView(WZ[b.dataset.z], list));
+  wkPinchInit(box);
   box.querySelectorAll('.wk-dot').forEach(b => wkDrag(b, list, days));
   box.querySelectorAll('.wk-row').forEach((rw, j) => wkHold(rw, days[j]));
 }
@@ -607,17 +651,18 @@ function wkHold(rw, day) {
     h.tip.remove(); h = null;
   };
   rw.addEventListener('pointerdown', e => {
-    if (e.button > 0 || e.target !== rw || wkDragging) return;
+    if (e.button > 0 || e.target !== rw || wkDragging || wkPinch) return;
     const r = rw.getBoundingClientRect();
-    let m = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 1440 / 5) * 5;
+    let m = Math.round(wMin((e.clientX - r.left) / r.width) / 5) * 5;
     if (m >= 1440) m = 1435;
-    const left = (m / 1440 * 100).toFixed(2) + '%';
+    const left = wPct(m).toFixed(2) + '%';
     const ring = document.createElement('i'); ring.className = 'wk-press'; ring.style.left = left;
     const tip = document.createElement('div'); tip.className = 'wk-tip wk-press-tip';
     tip.style.left = 'clamp(34px,' + left + ',calc(100% - 34px))';
     tip.innerHTML = hhmm(m) + '<small>' + (day.k === 0 ? 'сьогодні' : day.k === 1 ? 'завтра' : DN[day.dow] + ' ' + day.d.getDate()) + '</small>';
     rw.append(ring, tip);
     h = { x: e.clientX, y: e.clientY, id: e.pointerId, ring, tip, t0: performance.now() };
+    wkHoldStop = () => stop(false);
     const HOLD = 550;
     const tick = () => { if (!h) return; ring.style.setProperty('--p', Math.min(1, (performance.now() - h.t0) / HOLD).toFixed(3)); h.raf = requestAnimationFrame(tick); };
     h.raf = requestAnimationFrame(tick);
@@ -642,6 +687,57 @@ function openNewAt(time, day) {
   fDate = past ? '' : day.ds;
   paintDays();
 }
+/* «Лупа»: choose a slice of the day, or pinch with two fingers to zoom/pan the hours */
+let wkPinch = null, wkHoldStop = () => {}, wkList = [];
+function wkSetView(v, list, keep) {
+  WV = [Math.round(v[0]), Math.round(v[1])];
+  if (!keep) store.set('wkView', WV);
+  try { renderWeek(list || wkList); } catch (e) {}
+}
+function wkPinchInit(box) {
+  if (box._pinch) return; box._pinch = true;
+  const pts = new Map();
+  const rowRect = () => { const r = box.querySelector('.wk-row'); return r && r.getBoundingClientRect(); };
+  box.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.wk-grid')) return;
+    pts.set(e.pointerId, e.clientX);
+    if (pts.size === 2 && !wkDragging) {
+      wkHoldStop();
+      const r = rowRect(); if (!r) return;
+      const [x1, x2] = [...pts.values()].sort((a, b) => a - b);
+      if (x2 - x1 < 20) return;
+      wkPinch = { r, m1: wMin((x1 - r.left) / r.width), m2: wMin((x2 - r.left) / r.width), raf: 0 };
+      box.classList.add('pinching');
+    }
+  }, true);
+  box.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, e.clientX);
+    if (!wkPinch || pts.size < 2) return;
+    e.preventDefault();
+    const r = wkPinch.r, [x1, x2] = [...pts.values()].sort((a, b) => a - b);
+    const g1 = (x1 - r.left) / r.width, g2 = (x2 - r.left) / r.width;
+    if (g2 - g1 < 0.03) return;
+    // keep both minutes under both fingers
+    let span = Math.max(120, Math.min(1440, (wkPinch.m2 - wkPinch.m1) / (g2 - g1)));
+    let a = Math.max(0, Math.min(1440 - span, wkPinch.m1 - g1 * span));
+    wkPinch.v = [a, a + span];
+    if (!wkPinch.raf) wkPinch.raf = requestAnimationFrame(() => { if (!wkPinch) return; wkPinch.raf = 0; wkSetView(wkPinch.v, null, true); });
+  }, { capture: true, passive: false });
+  const up = e => {
+    pts.delete(e.pointerId);
+    if (wkPinch && pts.size < 2) {
+      const v = wkPinch.v; cancelAnimationFrame(wkPinch.raf); wkPinch = null; box.classList.remove('pinching');
+      if (v) {
+        // settle on quarter hours; nearly the whole day → the whole day
+        let a = Math.round(v[0] / 15) * 15, b = Math.round(v[1] / 15) * 15;
+        if (b - a > 1300) { a = 0; b = 1440; }
+        wkSetView([a, b]);
+      }
+    }
+  };
+  ['pointerup', 'pointercancel'].forEach(t => box.addEventListener(t, up, true));
+}
 /* drag a dot sideways → new time (5-minute steps); a one-time plan can also go up/down to another day */
 let wkDragging = false;
 const pad2 = n => String(n).padStart(2, '0');
@@ -657,6 +753,7 @@ function wkDrag(b, list, days) {
   });
   b.addEventListener('pointermove', e => {
     if (!st || e.pointerId !== st.id) return;
+    if (wkPinch) { if (st.moved) { st = null; wkDragging = false; } else st = null; return; }
     if (!st.moved && Math.hypot(e.clientX - st.x, e.clientY - st.y) < 7) return;
     const rows = [...$('week').querySelectorAll('.wk-row')];
     if (!st.moved) {
@@ -668,7 +765,7 @@ function wkDrag(b, list, days) {
       st.tip = document.createElement('div'); st.tip.className = 'wk-tip'; st.tip.style.setProperty('--pc', planColor(p.name));
     }
     const r = st.row.getBoundingClientRect();
-    let m = Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * 1440 / 5) * 5;
+    let m = Math.round(wMin((e.clientX - r.left) / r.width) / 5) * 5;
     if (m >= 1440) m = 1435;
     // one-time plans: the finger's row picks the day
     let k = st.k;
@@ -678,7 +775,7 @@ function wkDrag(b, list, days) {
       if (k === 0 && m <= nowM) m = Math.min(1435, Math.ceil((nowM + 1) / 5) * 5); // can't move into the past
     }
     st.m = m; st.kk = k;
-    const left = (m / 1440 * 100).toFixed(2) + '%';
+    const left = wPct(m).toFixed(2) + '%';
     st.sibs.forEach(d => d.style.left = left);
     if (p.date && rows[k] && st.sibs[0].parentElement !== rows[k]) rows[k].appendChild(st.sibs[0]);
     rows.forEach((rw, j) => { rw.classList.toggle('hot', p.date ? j === k : st.sibs.some(d => d.parentElement === rw)); rw.style.setProperty('--pc', planColor(p.name)); });
