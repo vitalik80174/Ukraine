@@ -1305,7 +1305,7 @@ function patCss(pat, hex) { // a little CSS picture of a wallpaper for the chips
   if (pat === 3) return `background:repeating-linear-gradient(55deg,transparent 0 5px,${k} 5px 6px),repeating-linear-gradient(-55deg,transparent 0 5px,${k} 5px 6px),${c}`;
   if (pat === 4) return `background:linear-gradient(90deg,${k} 1.2px,transparent 1.2px) 0 0/8px 8px,linear-gradient(${k} 1.2px,transparent 1.2px) 0 0/8px 8px,${c}`;
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='9' height='14'><path d='M4.5 0q3 3.5 0 7t0 7' fill='none' stroke='${k}' stroke-width='1.3'/></svg>`;
-  return `background:url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0/9px 14px,${c}`;
+  return `background:url(data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g, '%27')}) 0 0/9px 14px,${c}`; // unquoted: the chip's style="…" attribute
 }
 const listFor = tab => tab === 'floors' ? FLOORS : tab === 'ceil' ? CEILS : PAINTS;
 const hex6 = c => '#' + c.toString(16).padStart(6, '0');
