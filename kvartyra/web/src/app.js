@@ -486,12 +486,25 @@ const paintU = { tex: { value: paintTex }, box: { value: new THREE.Vector4(PB.x0
 // accent walls: up to ACC_MAX single wall faces with their own colour. A: (normal along x ? 1 : 0, plane coord, from, to), B: (linear rgb, normal sign)
 const ACC_MAX = 8;
 const accU = { a: { value: Array.from({ length: ACC_MAX }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: ACC_MAX }, () => new THREE.Vector4()) }, n: { value: 0 } };
+// wallpaper: p = (along the wall, height) in metres → how much of the darker "ink" colour; edges softened by the pixel footprint
+const PAT_GLSL = `float kvAA(float d, float r, float w) { return 1.0 - smoothstep(r - w, r + w, d); }
+float kvPat(float id, vec2 p) {
+  float w = max(length(fwidth(p)) * 0.75, 0.0008);
+  if (id < 1.5) { float d = abs(fract(p.x / 0.13) - 0.5) * 0.13; return 0.75 * kvAA(d, 0.026, w) + 0.25 * kvAA(abs(d - 0.045), 0.003, w); }
+  if (id < 2.5) { vec2 g = p / 0.1; g.x += 0.5 * mod(floor(g.y), 2.0); return kvAA(length(fract(g) - 0.5) * 0.1, 0.017, w); }
+  if (id < 3.5) { vec2 f = abs(fract(vec2(p.x / 0.2, p.y / 0.28)) - 0.5); float d = abs(f.x + f.y - 0.5) * 0.17;
+    vec2 c = abs(fract(vec2(p.x / 0.2, p.y / 0.28) + 0.5) - 0.5) * vec2(0.2, 0.28);
+    return max(kvAA(d, 0.0028, w), kvAA(length(c), 0.013, w)); }
+  if (id < 4.5) { vec2 f = (0.5 - abs(fract(p / 0.15) - 0.5)) * 0.15; return max(kvAA(min(f.x, f.y), 0.0035, w), 0.35 * kvAA(min(abs(f.x - 0.075), abs(f.y - 0.075)), 0.0018, w)); }
+  float x = p.x + 0.028 * sin(p.y * 6.2832 / 0.24); float d = (0.5 - abs(fract(x / 0.14) - 0.5)) * 0.14;
+  return kvAA(d, 0.0055, w * 1.4);
+}`;
 function paintShader(sh) {
   sh.uniforms.uPaint = paintU.tex; sh.uniforms.uPaintBox = paintU.box; sh.uniforms.uAccA = accU.a; sh.uniforms.uAccB = accU.b; sh.uniforms.uAccN = accU.n;
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vKpW;\nvarying vec3 vKpN;')
     .replace('#include <project_vertex>', '#include <project_vertex>\nvKpW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvKpN = mat3(modelMatrix) * objectNormal;');
-  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKpW;\nvarying vec3 vKpN;\nuniform sampler2D uPaint;\nuniform vec4 uPaintBox;\nuniform vec4 uAccA[${ACC_MAX}];\nuniform vec4 uAccB[${ACC_MAX}];\nuniform float uAccN;`)
-    .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec2 kq = (vKpW.xz + normalize(vKpN).xz * 0.06 - uPaintBox.xy) * uPaintBox.zw;\n  if (kq.x > 0.0 && kq.x < 1.0 && kq.y > 0.0 && kq.y < 1.0) { vec4 kc = texture2D(uPaint, kq); diffuseColor.rgb = mix(diffuseColor.rgb, kc.rgb, kc.a); }\n  vec3 kn = normalize(vKpN);\n  for (int i = 0; i < ${ACC_MAX}; i++) { if (float(i) >= uAccN) break; vec4 A = uAccA[i]; vec4 B = uAccB[i];\n    float pc = A.x > 0.5 ? vKpW.x : vKpW.z, al = A.x > 0.5 ? vKpW.z : vKpW.x, nc = A.x > 0.5 ? kn.x : kn.z;\n    if (abs(pc - A.y) < 0.025 && nc * B.w > 0.7 && al > A.z - 0.01 && al < A.w + 0.01) diffuseColor.rgb = B.rgb; } }`);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vKpW;\nvarying vec3 vKpN;\nuniform sampler2D uPaint;\nuniform vec4 uPaintBox;\nuniform vec4 uAccA[${ACC_MAX}];\nuniform vec4 uAccB[${ACC_MAX}];\nuniform float uAccN;\n${PAT_GLSL}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 kn = normalize(vKpN); vec2 kq = (vKpW.xz + kn.xz * 0.06 - uPaintBox.xy) * uPaintBox.zw;\n  if (kq.x > 0.0 && kq.x < 1.0 && kq.y > 0.0 && kq.y < 1.0) { vec4 kc = texture2D(uPaint, kq);\n    if (kc.a > 0.5) { diffuseColor.rgb = kc.rgb; float pid = floor((1.0 - kc.a) * 255.0 + 0.5);\n      if (pid > 0.5 && abs(kn.y) < 0.5) { float m = kvPat(pid, vec2(abs(kn.x) > abs(kn.z) ? vKpW.z : vKpW.x, vKpW.y));\n        vec3 ink = dot(kc.rgb, vec3(0.2126, 0.7152, 0.0722)) > 0.16 ? kc.rgb * 0.7 : mix(kc.rgb, vec3(1.0), 0.3);\n        diffuseColor.rgb = mix(kc.rgb, ink, m); } } }\n  for (int i = 0; i < ${ACC_MAX}; i++) { if (float(i) >= uAccN) break; vec4 A = uAccA[i]; vec4 B = uAccB[i];\n    float pc = A.x > 0.5 ? vKpW.x : vKpW.z, al = A.x > 0.5 ? vKpW.z : vKpW.x, nc = A.x > 0.5 ? kn.x : kn.z;\n    if (abs(pc - A.y) < 0.025 && nc * B.w > 0.7 && al > A.z - 0.01 && al < A.w + 0.01) diffuseColor.rgb = B.rgb; } }`);
 }
 M.ext.onBeforeCompile = paintShader; M.ext.customProgramCacheKey = () => 'kv-ext-paint';
 // ceiling colour of each room: the same kind of texture over the plan, read straight above the fragment
@@ -640,6 +653,8 @@ function applyWalls() {
 }
 // the user's own paint: { walls: { room: 0xRRGGBB }, floors: { room: floorKey } }, separately for each layout
 const PAINT_KEY = 'paint.' + LAYOUT;
+// wallpaper patterns (index = id in the shader; 0 = plain paint)
+const PATS = ['Гладко', 'Смужки', 'Горошок', 'Ромби', 'Клітинка', 'Хвилі'];
 let paintSet = store.get(PAINT_KEY, null);
 if (Q.get('paint')) { try { paintSet = JSON.parse(Q.get('paint')); } catch (e) { paintSet = null; } } // test hook: ?paint={"walls":{"Спальня":12345},"floors":{…}}
 function normPaint(ps) {
@@ -649,7 +664,9 @@ function normPaint(ps) {
   if (!ps.ceil || typeof ps.ceil !== 'object') ps.ceil = {};
   if (!Array.isArray(ps.acc)) ps.acc = []; // accent walls: [{ ax: 'x'|'z' (normal axis), c, s (normal sign), a, b, col, room }]
   ps.acc = ps.acc.filter(w => w && (w.ax === 'x' || w.ax === 'z') && [w.c, w.s, w.a, w.b, w.col].every(Number.isFinite)).slice(-ACC_MAX);
-  return { walls: ps.walls, floors: ps.floors, ceil: ps.ceil, acc: ps.acc };
+  if (!ps.pat || typeof ps.pat !== 'object') ps.pat = {}; // wallpaper pattern of a room's walls: { room: 1…PATS.length-1 } (only with a wall colour)
+  for (const k of Object.keys(ps.pat)) if (!(ps.pat[k] >= 1 && ps.pat[k] < PATS.length) || typeof ps.walls[k] !== 'number') delete ps.pat[k];
+  return { walls: ps.walls, floors: ps.floors, ceil: ps.ceil, acc: ps.acc, pat: ps.pat };
 }
 paintSet = normPaint(paintSet);
 // interior look: 'raw' (as it is now), 'base' (first finished version) or a designed style from interior.js
@@ -1271,7 +1288,25 @@ const FLOORS = [
   ['Плитка біла', 'tileWhite'], ['Плитка сіра', 'tile'], ['Плитка пісок', 'tileSand'], ['Плитка зелена', 'tileGreen'], ['Плитка графіт', 'tileDark']
 ];
 const CEILS = [['Біла', null], ...PAINTS.slice(1)];
-let paintOn = false, paintTab = 'walls', brush = { walls: 7, floors: 7, acc: 5, ceil: 11 }, paintLast = null;
+let paintOn = false, paintTab = 'walls', brush = { walls: 7, floors: 7, acc: 5, ceil: 11 }, paintLast = null, patBrush = +store.get('patBrush', 0) || 0;
+if (Q.get('pat') != null) patBrush = +Q.get('pat') || 0;
+if (!(patBrush >= 0 && patBrush < PATS.length)) patBrush = 0;
+// the darker "ink" of a wallpaper, worked out like the shader does (in linear colour)
+function patInk(hex) {
+  const c = new THREE.Color().setHex(hex), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  if (l > 0.16) c.multiplyScalar(0.7); else c.lerp(new THREE.Color(1, 1, 1), 0.3);
+  return '#' + c.getHexString();
+}
+function patCss(pat, hex) { // a little CSS picture of a wallpaper for the chips
+  const c = hex6(hex), k = patInk(hex);
+  if (!pat) return 'background:' + c;
+  if (pat === 1) return `background:repeating-linear-gradient(90deg,${c} 0 4px,${k} 4px 9px)`;
+  if (pat === 2) return `background:radial-gradient(${k} 28%,transparent 34%) 0 0/8px 8px,radial-gradient(${k} 28%,transparent 34%) 4px 4px/8px 8px,${c}`;
+  if (pat === 3) return `background:repeating-linear-gradient(55deg,transparent 0 5px,${k} 5px 6px),repeating-linear-gradient(-55deg,transparent 0 5px,${k} 5px 6px),${c}`;
+  if (pat === 4) return `background:linear-gradient(90deg,${k} 1.2px,transparent 1.2px) 0 0/8px 8px,linear-gradient(${k} 1.2px,transparent 1.2px) 0 0/8px 8px,${c}`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='9' height='14'><path d='M4.5 0q3 3.5 0 7t0 7' fill='none' stroke='${k}' stroke-width='1.3'/></svg>`;
+  return `background:url("data:image/svg+xml,${encodeURIComponent(svg)}") 0 0/9px 14px,${c}`;
+}
 const listFor = tab => tab === 'floors' ? FLOORS : tab === 'ceil' ? CEILS : PAINTS;
 const hex6 = c => '#' + c.toString(16).padStart(6, '0');
 const roomAt = (x, z) => P.rooms.find(r => r.rects.some(([x1, z1, x2, z2]) => x >= x1 && x <= x2 && z >= z1 && z <= z2));
@@ -1282,17 +1317,18 @@ function rebuildPaintTex() {
 }
 function fillPaint(ps, pData, cData, accA, accB) { // a scheme → wall and ceiling textures over the plan + accent-wall uniforms
   // ceilings first spill 12 cm into the walls around them (only where no room is), so the ceiling has no white seam at the edges
+  const pats = ps.pat || {};
   for (const [data, set, grows] of [[pData, ps.walls, [0]], [cData, ps.ceil, [0.12, 0]]]) {
     data.fill(0);
     for (const grow of grows) for (const r of P.rooms) {
       const c = set[r.name]; if (typeof c !== 'number') continue;
-      const R = c >> 16 & 255, G = c >> 8 & 255, B = c & 255;
+      const R = c >> 16 & 255, G = c >> 8 & 255, B = c & 255, A = 255 - (set === ps.walls && pats[r.name] || 0); // alpha 255 = plain, 254… = pattern id
       for (const [x1, z1, x2, z2] of r.rects) {
         const i1 = Math.max(0, Math.floor((x1 - grow - PB.x0) * PK)), i2 = Math.min(PTW, Math.ceil((x2 + grow - PB.x0) * PK));
         const j1 = Math.max(0, Math.floor((z1 - grow - PB.z0) * PK)), j2 = Math.min(PTH, Math.ceil((z2 + grow - PB.z0) * PK));
         for (let j = j1; j < j2; j++) for (let i = i1; i < i2; i++) {
           if (grow && roomAt(PB.x0 + (i + 0.5) / PK, PB.z0 + (j + 0.5) / PK)) continue;
-          const k = (j * PTW + i) * 4; data[k] = R; data[k + 1] = G; data[k + 2] = B; data[k + 3] = 255;
+          const k = (j * PTW + i) * 4; data[k] = R; data[k + 1] = G; data[k + 2] = B; data[k + 3] = A;
         }
       }
     }
@@ -1333,7 +1369,9 @@ function paintRoom(room) {
   if (!room) return;
   const [name, val] = listFor(paintTab)[brush[paintTab]], set = paintSet[paintTab];
   if (val == null) delete set[room.name]; else set[room.name] = val;
-  paintLast = { room: room.name, tab: paintTab, name };
+  let pn = name;
+  if (paintTab === 'walls') { if (val != null && patBrush) { paintSet.pat[room.name] = patBrush; pn += ', шпалери «' + PATS[patBrush].toLowerCase() + '»'; } else delete paintSet.pat[room.name]; }
+  paintLast = { room: room.name, tab: paintTab, name: pn };
   savePaint();
   if (paintTab === 'floors') applyFloors(); else rebuildPaintTex();
   paintBar();
@@ -1360,11 +1398,19 @@ function paintBar() {
   const bar = $('paintbar'); bar.hidden = !paintOn; lidShow(); if (!paintOn || paintTab !== 'vars') cmpEnd(); if (!paintOn) return;
   bar.querySelectorAll('[data-pt]').forEach(b => b.classList.toggle('on', b.dataset.pt === paintTab));
   bar.classList.toggle('calc', paintTab === 'calc' || paintTab === 'vars'); $('bPaint').classList.toggle('on', paintOn);
+  $('paintPat').hidden = paintTab !== 'walls';
   if (paintTab === 'calc') { $('paintReset').hidden = true; calcBar(); return; }
   if (paintTab === 'vars') { $('paintReset').hidden = true; varsBar(); return; }
   const acc = paintTab === 'acc', list = listFor(paintTab), sTab = acc ? 'walls' : paintTab;
+  $('paintPat').hidden = paintTab !== 'walls';
+  if (paintTab === 'walls') {
+    const bc = list[brush.walls][1], col = bc == null ? 0xd8d4cc : bc;
+    $('paintPat').innerHTML = '<span class="plbl">Візерунок</span>' + PATS.map((n, i) => `<button class="rc pt${i === patBrush ? ' on' : ''}" data-pat="${i}"><i style="${patCss(i, col)}"></i>${i ? n : 'Фарба'}</button>`).join('');
+    $('paintPat').querySelectorAll('[data-pat]').forEach(b => b.addEventListener('click', () => { patBrush = +b.dataset.pat; store.set('patBrush', patBrush); paintLast = null; paintBar(); }));
+  }
   $('paintSw').innerHTML = list.map(([n, v], i) => `<button class="sw${i === brush[paintTab] ? ' on' : ''}" data-b="${i}"><i style="${swatchStyle(sTab, v)}"></i><span>${acc && v == null ? 'Прибрати' : n}</span></button>`).join('');
   $('paintSw').querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', () => { brush[paintTab] = +b.dataset.b; paintLast = null; paintBar(); }));
+  if (paintTab === 'walls') $('paintSw').querySelectorAll('[data-b]').forEach(b => { const v = list[+b.dataset.b][1]; if (v != null && patBrush) b.querySelector('i').setAttribute('style', patCss(patBrush, v)); });
   const any = Object.keys(paintSet.walls).length + Object.keys(paintSet.floors).length + Object.keys(paintSet.ceil).length + paintSet.acc.length;
   $('paintReset').hidden = !any;
   $('bPaint').classList.toggle('on', paintOn);
@@ -1380,14 +1426,14 @@ function paintBar() {
   }
   const rooms = P.rooms.filter(r => paintTab !== 'floors' ? r.name !== 'Балкон' : true);
   $('paintRooms').innerHTML = rooms.map(r => {
-    const v = paintSet[paintTab][r.name];
-    return `<button class="rc" data-room="${r.name}"><i style="${swatchStyle(paintTab, v == null ? null : v)}"></i>${r.name}</button>`;
+    const v = paintSet[paintTab][r.name], pt = paintTab === 'walls' && v != null && paintSet.pat[r.name];
+    return `<button class="rc" data-room="${r.name}"><i style="${pt ? patCss(pt, v) : swatchStyle(paintTab, v == null ? null : v)}"></i>${r.name}</button>`;
   }).join('');
   $('paintRooms').querySelectorAll('[data-room]').forEach(b => b.addEventListener('click', () => paintRoom(P.rooms.find(r => r.name === b.dataset.room))));
   const [bn, bv] = list[brush[paintTab]], what = { walls: 'стіни', floors: 'підлогу', ceil: 'стелю' }[paintTab];
   const see = paintTab === 'ceil' && mode !== 'walk' ? ' · знизу — у «Прогулянці»' : '';
   $('paintMsg').innerHTML = paintLast && paintLast.tab === paintTab ? `<b>${paintLast.room}</b> — ${{ walls: 'стіни', floors: 'підлога', ceil: 'стеля' }[paintTab]}: ${paintLast.name.toLowerCase()}${see}` :
-    bv == null ? `Торкніться кімнати — повернути ${what} ${paintTab === 'ceil' ? 'білою' : 'як у стилі'}` : paintTab === 'ceil' ? `Торкніться кімнати — стеля «${bn}»` : `Торкніться кімнати, щоб зробити ${what} «${bn}»`;
+    bv == null ? `Торкніться кімнати — повернути ${what} ${paintTab === 'ceil' ? 'білою' : 'як у стилі'}` : paintTab === 'walls' && patBrush ? `Торкніться кімнати — шпалери «${PATS[patBrush]}» кольору «${bn}»` : paintTab === 'ceil' ? `Торкніться кімнати — стеля «${bn}»` : `Торкніться кімнати, щоб зробити ${what} «${bn}»`;
 }
 function paintTap(x, y) {
   ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.layers.mask = camera.layers.mask;
@@ -1409,7 +1455,7 @@ function setPaint(on) {
 }
 $('bPaint').addEventListener('click', () => setPaint(!paintOn));
 $('paintDone').addEventListener('click', () => setPaint(false));
-$('paintReset').addEventListener('click', () => { paintSet = { walls: {}, floors: {}, ceil: {}, acc: [] }; paintLast = null; savePaint(); rebuildPaintTex(); applyFloors(); paintBar(); });
+$('paintReset').addEventListener('click', () => { paintSet = { walls: {}, floors: {}, ceil: {}, acc: [], pat: {} }; paintLast = null; savePaint(); rebuildPaintTex(); applyFloors(); paintBar(); });
 $('paintbar').querySelectorAll('[data-pt]').forEach(b => b.addEventListener('click', () => { paintTab = b.dataset.pt; paintLast = null; paintBar(); }));
 
 /* ================= variants: several whole paint schemes, saved side by side ================= */
@@ -1420,7 +1466,7 @@ let paintVars = store.get(VARS_KEY, []);
 if (Q.get('pvars')) { try { paintVars = JSON.parse(Q.get('pvars')); } catch (e) { paintVars = []; } }
 paintVars = (Array.isArray(paintVars) ? paintVars : []).filter(v => v && v.set).map((v, i) => ({ id: v.id || 'v' + i, n: v.n || i + 1, t: +v.t || Date.now(), set: normPaint(v.set) })).slice(0, VARS_MAX);
 let varsUndo = null, varsMsg = null;
-const paintKey = ps => JSON.stringify([ps.walls, ps.floors, ps.ceil, ps.acc].map(o => Array.isArray(o) ? o : Object.keys(o).sort().map(k => [k, o[k]])));
+const paintKey = ps => JSON.stringify([ps.walls, ps.floors, ps.ceil, ps.acc, ps.pat || {}].map(o => Array.isArray(o) ? o : Object.keys(o).sort().map(k => [k, o[k]])));
 const saveVars = () => store.set(VARS_KEY, paintVars);
 const floorTones = {};
 function floorTone(key) { // the average colour of a floor texture, for the little plans
@@ -1439,7 +1485,7 @@ function miniPlan(ps) { // a top view of the flat: every room's floor, its walls
     const wc = r.name === 'Балкон' ? 0xd9d6cf : typeof ps.walls[r.name] === 'number' ? ps.walls[r.name] : styleWall, rim = 0.42;
     for (const [a, b, c, d] of r.rects) {
       o += `<rect x="${a + ex}" y="${b + ex}" width="${c - a - 2 * ex}" height="${d - b - 2 * ex}" fill="${floorTone(fk(r))}"/>`;
-      o += `<rect x="${a + ex + rim / 2}" y="${b + ex + rim / 2}" width="${Math.max(0, c - a - 2 * ex - rim)}" height="${Math.max(0, d - b - 2 * ex - rim)}" fill="none" stroke="${hex6(wc)}" stroke-width="${rim}"/>`;
+      o += `<rect x="${a + ex + rim / 2}" y="${b + ex + rim / 2}" width="${Math.max(0, c - a - 2 * ex - rim)}" height="${Math.max(0, d - b - 2 * ex - rim)}" fill="none" stroke="${hex6(wc)}" stroke-width="${rim}"${ps.pat && ps.pat[r.name] && r.name !== 'Балкон' ? ' stroke-dasharray="0.22 0.14"' : ''}/>`;
       const cc = ps.ceil[r.name]; if (typeof cc === 'number') o += `<circle cx="${(a + c) / 2}" cy="${(b + d) / 2}" r="0.42" fill="${hex6(cc)}" stroke="#fff" stroke-width="0.12"/>`;
     }
   }
@@ -1591,16 +1637,19 @@ function cans(L) { // what to buy: 9 l buckets and 2,5 l cans, never far over
   if (n25 >= 3) { n9++; n25 = 0; }
   return [n9 && `${n9} × 9 л`, n25 && `${n25} × 2,5 л`].filter(Boolean).join(' + ') || '—';
 }
+// wallpaper rolls 0,53 × 10,05 м: whole drops of wall height + 10 cm for matching the pattern, 10 % on top for the cut-outs
+const rolls = a => { const drops = Math.max(1, Math.floor(10.05 / (P.height + 0.1))); return Math.ceil(a * 1.1 / (drops * 0.53 * P.height) - 1e-6); };
 function estimate() {
   const styleWall = M.wall.color.getHex(), colours = new Map(), floors = new Map();
-  let walls = 0, ceil = 0, plinth = 0, tiles = 0, floorAll = 0; const ceils = new Map(); // ceiling colour (null = white) → м²
+  let walls = 0, ceil = 0, plinth = 0, tiles = 0, floorAll = 0; const ceils = new Map(), papers = new Map(); // wallpaper "colour|pattern" → м² // ceiling colour (null = white) → м²
   const rooms = P.rooms.map(r => {
     const s = survey(r), bal = r.name === 'Балкон', wet = WET.has(r.name);
     const own = paintSet.walls[r.name], base = typeof own === 'number' ? own : styleWall;
     const fk = floorKeyFor({ room: r.name, as: r.floorAs, key: r.floor }), fname = (FLOORS.find(([, v]) => v === fk) || ['Як у стилі'])[0];
     const waste = fk === 'herring' ? 0.12 : /^tile|stone/.test(fk) ? 0.1 : 0.07;
     const cur = floors.get(fname) || { area: 0, buy: 0 }; cur.area += s.floor; cur.buy += s.floor * (1 + waste); floors.set(fname, cur); floorAll += s.floor;
-    const row = { r, s, bal, wet, base, own: typeof own === 'number', fname, acc: [] };
+    const pat = typeof own === 'number' && paintSet.pat[r.name] || 0;
+    const row = { r, s, bal, wet, base, own: typeof own === 'number', fname, acc: [], pat };
     if (bal) return row;
     ceil += s.floor; { const c = typeof paintSet.ceil[r.name] === 'number' ? paintSet.ceil[r.name] : null; ceils.set(c, (ceils.get(c) || 0) + s.floor); }
     if (wet) { tiles += s.net; return row; }
@@ -1611,16 +1660,17 @@ function estimate() {
       const a = s.pts.reduce((sum, [ax, c, sg, t, A]) => ax === w.ax && sg === w.s && Math.abs(c - w.c) < 0.1 && t > w.a && t < w.b ? sum + A : sum, 0);
       if (a > 0) { row.acc.push([w.col, a]); accA += a; colours.set(w.col, (colours.get(w.col) || 0) + a); }
     }
-    colours.set(base, (colours.get(base) || 0) + s.net - accA);
+    if (pat) { const k = base + '|' + pat; papers.set(k, (papers.get(k) || 0) + s.net - accA); }
+    else colours.set(base, (colours.get(base) || 0) + s.net - accA);
     return row;
   });
-  return { rooms, colours, floors, walls, ceil, ceils, plinth, tiles, floorAll, styleWall };
+  return { rooms, colours, papers, floors, walls, ceil, ceils, plinth, tiles, floorAll, styleWall };
 }
 function calcBar() {
   const E = estimate(), dot = c => `<i style="background:${hex6(c)}"></i>`;
-  $('paintSw').innerHTML = E.rooms.map(({ r, s, bal, wet, base, fname, acc }) => `<button class="card${calcSel === r.name ? ' on' : ''}" data-room="${r.name}">
-    <b>${bal ? '' : dot(base)}${r.name}</b>
-    ${bal ? '' : `<span>${wet ? 'Плитка' : 'Стіни'} <em>${fm1(s.net)} м²</em></span>`}
+  $('paintSw').innerHTML = E.rooms.map(({ r, s, bal, wet, base, fname, acc, pat }) => `<button class="card${calcSel === r.name ? ' on' : ''}" data-room="${r.name}">
+    <b>${bal ? '' : pat ? `<i style="${patCss(pat, base)}"></i>` : dot(base)}${r.name}</b>
+    ${bal ? '' : `<span>${wet ? 'Плитка' : pat ? 'Шпалери' : 'Стіни'} <em>${fm1(s.net)} м²</em></span>`}
     ${acc.length ? `<span>${acc.map(([c]) => dot(c)).join('')}акцент <em>${fm1(acc.reduce((a, [, v]) => a + v, 0))} м²</em></span>` : ''}
     <span>${fname === 'Як у стилі' ? 'Підлога' : fname} <em>${fm1(s.floor)} м²</em></span>
     ${bal || wet ? '' : `<span>Плінтус <em>${fm1(s.plinth)} м</em></span>`}
@@ -1628,6 +1678,8 @@ function calcBar() {
   $('paintSw').querySelectorAll('[data-room]').forEach(b => b.addEventListener('click', () => { calcSel = calcSel === b.dataset.room ? null : b.dataset.room; calcBar(); }));
   const buy = [`<button class="rc" id="calcCoats"><b>${calcCoats}</b>&nbsp;${calcCoats === 1 ? 'шар' : 'шари'} ⟳</button>`];
   for (const [c, a] of [...E.colours].sort((p, q) => q[1] - p[1])) if (a > 0.05) buy.push(`<span class="rc">${dot(c)}${c === E.styleWall && !Object.values(paintSet.walls).includes(c) ? 'Колір стилю' : paintName(c)} · ${fm1(a)} м² → ${cans(a * calcCoats / COVER)}</span>`);
+  for (const [k, a] of [...E.papers].sort((p, q) => q[1] - p[1])) if (a > 0.05) { const [c, pt] = k.split('|').map(Number);
+    buy.push(`<span class="rc"><i style="${patCss(pt, c)}"></i>Шпалери «${PATS[pt].toLowerCase()}», ${paintName(c).toLowerCase()} · ${fm1(a)} м² → ${rolls(a)} рул. 0,53×10 м</span>`); }
   for (const [c, a] of [...E.ceils].sort((p, q) => q[1] - p[1])) buy.push(`<span class="rc"><i style="background:${c == null ? '#fff' : hex6(c)}"></i>Стеля ${c == null ? 'біла' : '«' + paintName(c) + '»'} · ${fm1(a)} м² → ${cans(a * calcCoats / COVER)}</span>`);
   for (const [n, f] of E.floors) if (n !== 'Стяжка') buy.push(`<span class="rc"><i class="fl"></i>${n === 'Як у стилі' ? 'Підлога' : n} · ${fm1(f.buy)} м² із запасом</span>`);
   buy.push(`<span class="rc"><i class="pl"></i>Плінтус · ${Math.ceil(E.plinth * 1.05 / 2.5)} × 2,5 м</span>`);
@@ -1639,7 +1691,7 @@ function calcBar() {
     const { s } = sel, off = s.gross - s.net;
     $('paintMsg').innerHTML = `<b>${calcSel}</b>: стіни ${fm1(s.len)} м по периметру × ${fmtM(P.height)} м = ${fm1(s.gross)} м², мінус вікна й двері ${fm1(off)} м² → <b>${fm1(s.net)} м²</b>`;
   } else $('paintMsg').innerHTML = sel ? `<b>${calcSel}</b>: підлога ${fm1(sel.s.floor)} м²` :
-    `Під фарбу <b>${fm1(E.walls)} м²</b> стін (без вікон і дверей) · стеля ${fm1(E.ceil)} м² · підлога ${fm1(E.floorAll)} м²`;
+    `${E.papers.size ? `Стіни <b>${fm1(E.walls)} м²</b>, з них під шпалери ${fm1([...E.papers.values()].reduce((x, y) => x + y, 0))}` : `Під фарбу <b>${fm1(E.walls)} м²</b> стін (без вікон і дверей)`} · стеля ${fm1(E.ceil)} м² · підлога ${fm1(E.floorAll)} м²`;
 }
 
 /* ================= labels ================= */

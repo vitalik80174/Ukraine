@@ -97,6 +97,9 @@ body.walking #cmp .ch{top:68%}
 body.walking #cmp .ct{top:auto;bottom:max(24px,env(safe-area-inset-bottom))}
 .paintbar .card.onb{border-color:#3a6cc9;box-shadow:0 0 0 2px #3a6cc9;background:#fff}
 .paintbar .vcard b small.r{background:#3a6cc9}
+.paintbar .plbl{flex:none;align-self:center;font:600 11.5px var(--f);color:var(--dim);padding:0 4px 0 6px}
+.paintbar .rc.pt.on{border-color:var(--accent);background:var(--on);font-weight:600}
+.paintbar [hidden]{display:none!important}
 .paintbar .rc.hot{border-color:var(--accent);background:var(--on);font-weight:600;padding-left:11px}
 .paintbar .vcard svg{width:100%;height:76px;display:block;margin-bottom:4px;border-radius:8px}
 .paintbar .vcard b small{font:600 10px var(--f);color:#fff;background:var(--accent);border-radius:999px;padding:1px 6px}
@@ -202,6 +205,7 @@ body.walking .side::-webkit-scrollbar{display:none}
 <div class="paintbar glass" id="paintbar" hidden>
   <div class="prow"><div class="ptabs"><button data-pt="walls">Стіни</button><button data-pt="floors">Підлога</button><button data-pt="ceil">Стеля</button><button data-pt="acc">Акцент</button><button data-pt="calc">Кошторис</button><button data-pt="vars">Варіанти</button></div><span id="paintMsg"></span><button id="paintReset">Скинути все</button><button id="paintDone" class="dk">Готово</button></div>
   <div class="swr" id="paintSw"></div>
+  <div class="rms" id="paintPat" hidden></div>
   <div class="rms" id="paintRooms"></div>
 </div>
 <div class="legend glass" id="legend" hidden></div>
