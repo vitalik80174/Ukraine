@@ -726,7 +726,8 @@ const ARRANGES = [
   ['Острів по центру', 'їмо за островом, лаунж до вікон'],
   ['Г-кухня, півострів', 'стійка завертає вниз, обід біля вікна']
 ];
-let raw = look === 'raw', interiorG = null, lampsLit = false, seasonG = null, seasonNow = 'none', seasonPick = Q.get('season') || store.get('season', 'auto'), lampKey = '', lightReady = false, lampAuto = false;
+let raw = look === 'raw', interiorG = null, lampsLit = false, seasonG = null, seasonNow = 'none', seasonPick = Q.get('season') || store.get('season', 'auto'), lampKey = '', lightReady = false, lampAuto = false, seasonT = 0;
+{ const s = SEASONS.find(q => q[0] === seasonPick); if (s && s[2] && !Q.get('date')) { SUN.m = s[2][0]; SUN.d = s[2][1]; SUN.live = false; } } // a season picked last time comes back with its date
 let lampSt = Q.get('lamps') ? Object.fromEntries(Q.get('lamps').split(',').map(k => [k, true])) : store.get('lampSt', {}) || {};
 const lampIsOn = l => lampSt[l.id] != null ? !!lampSt[l.id] : l.ceil && lampAuto;
 function applyLamps() {
@@ -777,8 +778,8 @@ function applyFinish() {
   for (const l of lamps.splice(ceilLamps)) house.remove(l.l);
   if (seasonG) { house.remove(seasonG); seasonG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); seasonG = null; }
   if (styled) {
-    const id = seasonPick === 'auto' ? seasonFor(SUN.m, SUN.d) : seasonPick, sp = interiorG.userData.spots.slice(); seasonNow = id;
-    seasonG = buildSeason(id, { S, P, LAY: arrange, spots: sp, solids }); mergeStatic(seasonG); seasonG.visible = !elecMode; house.add(seasonG); triUV(seasonG); useDaylight(seasonG);
+    const id = seasonPick === 'none' ? 'none' : seasonFor(SUN.m, SUN.d), sp = interiorG.userData.spots.slice(); seasonNow = id;
+    seasonG = buildSeason(id, { S, P, LAY: look === 'jysk' ? 0 : arrange, spots: sp, solids }); mergeStatic(seasonG); seasonG.visible = !elecMode; house.add(seasonG); triUV(seasonG); useDaylight(seasonG);
     for (const q of sp) { const l = new THREE.PointLight(0xffd29a, 0, 6, 1.6); l.position.set(q.x, q.y, q.z); house.add(l); lamps.push(Object.assign({ l }, q)); }
   }
   const key = lamps.map(l => l.id + l.x.toFixed(2) + l.z.toFixed(2)).join(); if (key !== lampKey) { lampKey = key; bakeLamps(P, fullWalls, lamps); }
@@ -793,7 +794,7 @@ function openStyles() {
   const LAYOUTS = [['plan', 'Як у забудовника', 'відкритий передпокій'], ['closet', 'З гардеробною', 'гардеробна біля кухні, прохід 114 см']];
   p.innerHTML = '<div class="sec">Планування</div>' + LAYOUTS.map(([id, n, sub]) => `<button class="chip${id === LAYOUT ? ' on' : ''}" data-layout="${id}"><b>${n}</b><span>${sub}</span></button>`).join('') +
     '<div class="sec">Інтер\'єр</div>' + STYLES.map(st => `<button class="chip${st.id === look ? ' on' : ''}" data-id="${st.id}"><b>${st.name}</b><span>${st.sub}</span></button>`).join('') +
-    '<div class="sec">Сезонний декор</div><div class="row2">' + SEASONS.map(([id, n]) => `<button class="mini${id === seasonPick ? ' on' : ''}" data-season="${id}">${n}</button>`).join('') + '</div>' +
+    '<div class="sec">Сезонний декор</div><div class="row2">' + SEASONS.map(([id, n]) => `<button class="mini${id === (seasonPick === 'none' ? 'none' : SUN.live ? 'auto' : seasonFor(SUN.m, SUN.d) === 'none' ? '' : seasonFor(SUN.m, SUN.d)) ? ' on' : ''}" data-season="${id}">${n}</button>`).join('') + '</div>' +
     '<div class="sec">Розстановка меблів</div>' + ARRANGES.map(([n, sub], i) => `<button class="chip${i === arrange ? ' on' : ''}" data-arr="${i}"><b>${n}</b><span>${sub}</span></button>`).join('');
   p.querySelectorAll('[data-layout]').forEach(c => c.addEventListener('click', () => { if (c.dataset.layout === LAYOUT) { p.hidden = true; return; } store.set('layout', c.dataset.layout); location.reload(); }));
   p.querySelectorAll('.chip[data-id]').forEach(c => c.addEventListener('click', () => { look = c.dataset.id; store.set('look', look); applyFinish(); p.hidden = true; }));
@@ -830,6 +831,7 @@ function applyLight() {
   sun.intensity = el > 0 && sun.userData.full !== false ? 2.8 * THREE.MathUtils.smoothstep(el, 0, 10) : 0; sun.visible = sun.intensity > 0.02;
   sun.color.setHSL(0.09, 0.9, 0.55 + 0.4 * THREE.MathUtils.smoothstep(el, 0, 25));
   sun.position.copy(dirTo(st.az, Math.max(el, 1), SUN.orient).multiplyScalar(45)).add(sun.target.position);
+  if (interiorG && seasonPick !== 'none' && seasonFor(SUN.m, SUN.d) !== seasonNow) { clearTimeout(seasonT); seasonT = setTimeout(applyFinish, 150); }
   lampAuto = evening || el < 2; lightReady = true; glowG.visible = walkM || !lowWalls; applyLamps();
   $('bLight').classList.toggle('on', evening);
   $('vLight').textContent = evening ? 'Вечір' : 'День';
@@ -1133,7 +1135,7 @@ function drawTags(final) {
 }
 
 /* ================= light buttons: next to every switch, and next to every small lamp ================= */
-let chips = [];
+let chips = [], jyTags = [];
 function chipsBuild() {
   const box = $('chips'); box.innerHTML = ''; chips = []; const seen = new Set();
   const make = (pos, keys, far) => {
@@ -1142,6 +1144,7 @@ function chipsBuild() {
     for (const l of ls) { const b = document.createElement('button'); b.type = 'button'; b.dataset.lamp = l.id; b.innerHTML = '<i></i>'; b.append(l.name); b.onclick = () => lampToggle([l.id]); el.append(b); }
     box.append(el); chips.push({ el, pos, far, hid: false });
   };
+  jyTags = []; if (look === 'jysk') for (const j of JYSK) { const a = document.createElement('a'); a.className = 'jt'; a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.style.display = 'none'; const b = document.createElement('b'); b.textContent = j.price.toLocaleString('uk-UA') + ' грн'; a.append(j.name.split(',')[0].replace(' з дверцятами', '').replace(' з підтримкою попереку', ''), b); box.append(a); jyTags.push({ el: a, pos: new THREE.Vector3(...j.at) }); }
   for (const s of SWITCHES) { const [nx, nz] = NORM[s.f]; make(new THREE.Vector3(s.x + nx * 0.06, s.y + 0.16, s.z + nz * 0.06), s.keys, 3.4); }
   for (const l of lamps) if (!l.ceil) make(new THREE.Vector3(l.x, l.y + (l.up || 0.22), l.z), [l.id], 2.9);
 }
@@ -1150,6 +1153,14 @@ const chipRay = new THREE.Raycaster();
 function drawChips() {
   const show = mode === 'walk' && !tapeOn && !paintOn && !photo && !elecMode;
   if (show && !wallMeshes) { wallMeshes = []; wallsG.traverse(o => { if (o.isMesh && o.material !== M.glass) wallMeshes.push(o); }); }
+  const taken = []; document.body.classList.toggle('jy', look === 'jysk' && mode === 'doll');
+  for (const c of jyTags) { // JYSK names and prices: in the walk for what is in sight, in the doll-house for everything
+    let ok = !tapeOn && !paintOn && !photo && !elecMode && mode !== 'plan'; const d = c.pos.distanceTo(camera.position); if (mode === 'walk') ok = ok && d < 5;
+    if (ok) { v3.copy(c.pos).project(camera); ok = v3.z < 1 && Math.abs(v3.x) < 0.93 && Math.abs(v3.y) < 0.9; }
+    if (ok) { const x = (v3.x + 1) / 2 * innerWidth, y = (1 - v3.y) / 2 * innerHeight; if (mode === 'walk') { if (!wallMeshes) { wallMeshes = []; wallsG.traverse(o => { if (o.isMesh && o.material !== M.glass) wallMeshes.push(o); }); } chipRay.set(camera.position, c.pos.clone().sub(camera.position).normalize()); chipRay.far = d - 0.1; ok = !chipRay.intersectObjects(wallMeshes, false).length; }
+      if (ok) { const w = (c.w || (c.el.style.display = '', c.w = c.el.offsetWidth || 150)) + 6, h = 50; let dy = null; for (const t of [0, -50, 50, -100, 100, -150]) if (!taken.some(q => Math.abs(q[0] - x) < (q[2] + w) / 2 && Math.abs(q[1] - y - t) < h)) { dy = t; break; } if (dy == null) ok = false; else { taken.push([x, y + dy, w]); c.el.style.transform = `translate(${x}px,${y + dy}px) translate(-50%,-50%)`; } } }
+    c.el.style.display = ok ? '' : 'none';
+  }
   for (const c of chips) {
     let ok = show; const d = ok ? c.pos.distanceTo(camera.position) : 9; ok = ok && d < c.far;
     if (ok) { v3.copy(c.pos).project(camera); ok = v3.z < 1 && Math.abs(v3.x) < 0.95 && Math.abs(v3.y) < 0.95; }

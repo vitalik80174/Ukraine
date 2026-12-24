@@ -16,6 +16,15 @@ export const STYLES = [
     bed: 0xf1efe9, duvet: 0xdcdfe0, throw: 0xd9a63e, textile: 0xf3f1ec, plants: 3, shade: 0xffffff, lamp: 0xffe2b0
   },
   {
+    // the version with JYSK pieces: their sizes and catalogue colours, a name and price over each one (see jysk.js)
+    id: 'jysk', short: 'JYSK', name: 'Меблі JYSK', sub: 'розміри й кольори з каталогу, над меблями назва й ціна',
+    wall: 0xf6f4ef, door: 0xf2f0ea, cabinet: 0xefede7, counter: 0xc9a77c, upper: 0xefede7,
+    floors: { 'Кухня-вітальня': 'oakWarm', 'Передпокій': 'oakWarm', 'Кімната': 'oakWarm', 'Спальня': 'oakWarm', 'Ванна': 'tileSand', 'Туалет': 'tileSand', 'Балкон': 'stone' },
+    accent: { living: 0xdfe3df, bedroom: 0xa9b7bb, room: 0xe9e4da },
+    sofa: 0xc3c5c6, cushion: 0x4f7079, wood: 0xcba36f, metal: 0x1b1c1f, rug: 0xddd8cd, rug2: 0xb9b3a6,
+    bed: 0xcba36f, duvet: 0xe6e6e2, throw: 0x4f7079, textile: 0xe9e6de, plants: 3, shade: 0xfaf8f2, lamp: 0xffe2b0
+  },
+  {
     id: 'japandi', short: 'Japandi', name: 'Japandi', sub: 'теплий мінімалізм: беж, горіх, оливка',
     wall: 0xece4d7, door: 0xb79a78, cabinet: 0x7f8562, counter: 0xe9e2d4, upper: 0xe9e2d4,
     floors: { 'Кухня-вітальня': 'oakWarm', 'Передпокій': 'oakWarm', 'Кімната': 'oakWarm', 'Спальня': 'oakWarm', 'Ванна': 'tileSand', 'Туалет': 'tileSand', 'Балкон': 'stone' },
@@ -177,7 +186,7 @@ export function buildInterior(S, P, solids, hooks = {}) {
 
 
   // ===== dining + living: three arrangements (LAY 0/1/2). The kitchen never leaves the north wall / vent block. =====
-  const LAY = (((hooks.layout | 0) % 8) + 8) % 8;
+  const LAY = S.id === 'jysk' ? 0 : (((hooks.layout | 0) % 8) + 8) % 8;
   const chair = (x, z, face) => { // face: direction the sitter looks, ±1 along X
     const seat = S.id === 'scandi' ? mat(0xf2f0ea, 0.6) : S.id === 'loft' ? mat(0x8a4f2a, 0.8) : S.classic ? mat(S.sofa, 0.95) : wood;
     box(x - 0.21, z - 0.21, x + 0.21, z + 0.21, 0.44, 0.48, seat);
@@ -449,10 +458,11 @@ export function buildInterior(S, P, solids, hooks = {}) {
     const put = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const q = new THREE.Mesh(geo, m); q.position.set(x, y, z); q.rotation.set(rx, ry, rz); q.castShadow = q.receiveShadow = true; ch.add(q); };
     for (let k = 0; k < 5; k++) { const a = k * Math.PI * 0.4 + 0.3, c = Math.cos(a), s2 = Math.sin(a); put(rbox(0.29, 0.028, 0.045, 0.01), dark, c * 0.15, 0.085, s2 * 0.15, 0, -a, 0.09); put(new THREE.CylinderGeometry(0.027, 0.027, 0.04, 16), dark, c * 0.29, 0.027, s2 * 0.29, Math.PI / 2, 0, a); }
     put(new THREE.CylinderGeometry(0.024, 0.03, 0.32, 18), grey, 0, 0.26, 0); put(rbox(0.24, 0.04, 0.2, 0.01), dark, 0, 0.425, 0);
-    const pad = seed ? cush : fabric; put(rbox(0.49, 0.085, 0.5, 0.038), pad, 0.01, 0.485, 0);
+    const pad = S.id === 'jysk' ? mat(0x26282c, 0.95) : seed ? cush : fabric; put(rbox(0.49, 0.085, 0.5, 0.038), pad, 0.01, 0.485, 0);
     { const bg = new THREE.PlaneGeometry(0.46, 0.6, 16, 12), bp = bg.attributes.position; for (let i = 0; i < bp.count; i++) { const u = bp.getX(i), v = bp.getY(i); bp.setX(i, u * (1 - 0.16 * Math.max(0, v / 0.3) ** 2)); bp.setZ(i, u * u * 0.55 + Math.sin((v + 0.3) * 5.2) * 0.028); } bg.computeVertexNormals();
       for (const [dx, m] of [[0, pad], [-0.022, dark]]) { m.side = THREE.DoubleSide; put(bg, m, -0.235 + dx, 0.86, 0, 0, Math.PI / 2, 0); } }
     put(rbox(0.03, 0.36, 0.06, 0.01), dark, -0.262, 0.6, 0);
+    if (S.id === 'jysk') { put(rbox(0.05, 0.13, 0.28, 0.024), pad, -0.225, 1.26, 0, 0, 0, 0.06); put(rbox(0.018, 0.16, 0.03, 0.006), dark, -0.245, 1.17, 0); put(rbox(0.03, 0.11, 0.32, 0.014), dark, -0.2, 0.7, 0); } // headrest and lumbar support
     for (const s2 of [-1, 1]) { put(rbox(0.035, 0.2, 0.03, 0.01), dark, -0.02, 0.57, s2 * 0.275); put(rbox(0.25, 0.03, 0.075, 0.012), dark, 0.02, 0.68, s2 * 0.275); }
     solids.push([cx - 0.24, cz - 0.24, cx + 0.24, cz + 0.24, 2]);
   };
