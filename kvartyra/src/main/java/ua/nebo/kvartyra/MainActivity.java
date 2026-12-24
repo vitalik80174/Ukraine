@@ -1,10 +1,12 @@
 package ua.nebo.kvartyra;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -26,7 +28,15 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         web.addJavascriptInterface(new Bridge(), "Kvartyra");
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { // shop links open in the browser
+                String scheme = request.getUrl().getScheme();
+                if (!"https".equals(scheme) && !"http".equals(scheme)) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, request.getUrl())); } catch (Exception e) { /* no browser */ }
+                return true;
+            }
+        });
         setContentView(web);
         web.loadUrl("file:///android_asset/kvartyra.html");
     }

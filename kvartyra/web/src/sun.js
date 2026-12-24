@@ -1,5 +1,5 @@
 // Real sun over Lviv + what stands outside the windows. Pure maths, no network.
-import * as THREE from '../../../ruina/web/vendor/three.module.js';
+import * as THREE from 'three';
 import { mergeStatic, mergeGeoms } from './merge.js';
 
 export const LAT = 49.84, LON = 24.03; // Lviv

@@ -1,5 +1,5 @@
 // Soft, rounded shapes for «Квартира» (so furniture is not made of sharp boxes).
-import * as THREE from '../../../ruina/web/vendor/three.module.js';
+import * as THREE from 'three';
 
 /** A box with rounded edges and corners (after three.js RoundedBoxGeometry, without UVs). */
 function roundedBox(w, h, d, r, seg = 2) {

@@ -19,12 +19,12 @@ export const PLAN = {
   ],
   // door leaves: hinge point, width, opening angle (degrees, three.js Y rotation of a leaf pointing +X)
   doors: [
-    { x: 7.2, z: -0.15, w: 0.95, angle: 150, entry: 1 },
-    { x: 5.77, z: 2.89, w: 0.8, angle: -35 },
-    { x: 7.42, z: 2.89, w: 0.8, angle: -35 },
-    { x: 8.53, z: 0.26, w: 0.62, angle: -125 },
-    { x: 8.53, z: 2.43, w: 0.66, angle: 125 },
-    { x: 7.88, z: 7.85, w: 0.75, angle: 35, white: 1 }
+    { x: 7.2, z: -0.15, w: 0.95, angle: 88, closed: 180, entry: 1 },
+    { x: 5.77, z: 2.89, w: 0.8, angle: -92, closed: 0 },
+    { x: 7.42, z: 2.89, w: 0.8, angle: -92, closed: 0 },
+    { x: 8.53, z: 0.26, w: 0.62, angle: -180, closed: -90 },
+    { x: 8.53, z: 2.43, w: 0.66, angle: 180, closed: 90 },
+    { x: 7.88, z: 7.85, w: 0.75, angle: 90, closed: 0, white: 1 }
   ],
   rooms: [
     { name: 'Кухня-вітальня', area: 31.18, floor: 'oak', rects: [[0, 0, 4.05, D]], label: [2.0, 3.9] },
@@ -73,13 +73,14 @@ export function withCloset(P) {
     { axis: 'x', t1: C.z2, t2: zb, from: 4.05, to: xr },                                       // bottom, along the passage
     { axis: 'z', t1: C.x2, t2: xr, from: 0, to: C.z2, holes: [{ a: C.door[0], b: C.door[1], type: 'door' }] } // right, with the door
   );
-  P.doors.push({ x: (C.x2 + xr) / 2, z: C.door[0], w: C.door[1] - C.door[0], angle: -125 }); // opens into the wardrobe
+  P.doors.push({ x: (C.x2 + xr) / 2, z: C.door[1], w: C.door[1] - C.door[0], angle: 201, closed: 90 }); // opens into the wardrobe, away from the hangers, and rests by the passage wall
   const hall = P.rooms.find(r => r.name === 'Передпокій');
   hall.rects = [[xr, 0, 8.47, 2.83], [4.05, zb, xr, 2.83]]; hall.area = 0; hall.label = [7.25, 1.5];
   P.rooms.splice(P.rooms.indexOf(hall) + 1, 0, { name: 'Гардеробна', floor: hall.floor, floorAs: 'Передпокій', rects: [[C.x1, 0, C.x2, C.z2]], label: [5.25, 1.05] });
   for (const r of [hall, P.rooms[P.rooms.indexOf(hall) + 1]]) r.area = r.rects.reduce((s, [a, b, c, d]) => s + (c - a) * (d - b), 0);
   // the intercom and the switch by the entrance would end up inside the wardrobe — moved onto its outer wall, below the door
   for (const p of P.power) if (p.x === 6.05 && p.z === 0) { p.x = xr; p.z = C.door[1] + 0.25; p.f = 'E'; }
-  P.lamps.push([5.2, 1.1]);
+  P.lamps[2] = [7.3, 1.45]; // the old spot is now inside the wardrobe's wall
+  P.lamps.push([5.0, 1.08], [5.1, 2.26]);
   return P;
 }

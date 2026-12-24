@@ -1,9 +1,19 @@
 // «Квартира» — 3D model of the apartment from its floor plan. three.js only; build with ../build.sh.
-import * as THREE from '../../../ruina/web/vendor/three.module.js';
+import * as THREE from 'three';
 import { PLAN, withCloset } from './plan.js';
 import { STYLES, extraFloors, buildInterior } from './interior.js';
 import { rbox, radiusFor } from './detail.js';
 import { mergeStatic } from './merge.js';
+import { surface, triUV, normalCanvas } from './surfaces.js';
+import { startPhoto } from './photo.js';
+import { EXTRA, plate, kindsOf } from './electric.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { bakeDaylight, useDaylight, dayU, bakeLamps, LAMP_REACH } from './daylight.js';
+import { buildSeason, SEASONS, seasonFor } from './seasons.js';
+import { JYSK } from './jysk.js';
 import { outdoorGlow } from './sun.js';
 import { sunAt, kyivDate, dirTo, sunWindow, hhmm, buildSurroundings } from './sun.js';
 
@@ -16,7 +26,7 @@ const store = {
 };
 const H = PLAN.height;
 // layout: 'plan' — as on the developer's plan, 'closet' — with the walk-in wardrobe the user drew
-const LAYOUT = Q.get('layout') || store.get('layout', 'plan');
+const LAYOUT = Q.get('layout') || store.get('layout', 'closet');
 if (LAYOUT === 'closet') withCloset(PLAN);
 
 /* ================= renderer & scene ================= */
@@ -62,7 +72,7 @@ function canvasTex(w, h, draw, rx, ry) {
   draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
 }
 function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
@@ -143,13 +153,14 @@ const M = {
   base: new THREE.MeshStandardMaterial({ color: 0xf3f2ee, roughness: 0.55 }),
   frame: new THREE.MeshStandardMaterial({ color: 0xfafafa, roughness: 0.5 }),
   door: new THREE.MeshStandardMaterial({ color: 0x8a6a4c, roughness: 0.6 }),
-  entry: new THREE.MeshStandardMaterial({ color: 0x4a4f58, roughness: 0.5, metalness: 0.3 }),
+  entry: new THREE.MeshStandardMaterial({ color: 0x565a60, roughness: 0.55 }),
   white: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 }),
   counter: new THREE.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.4 }),
   cabinet: new THREE.MeshStandardMaterial({ color: 0x6f7a6c, roughness: 0.6 }),
   steel: new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.3, metalness: 0.7 }),
   ground: new THREE.MeshStandardMaterial({ color: 0x5f6b55, roughness: 1 })
 };
+surface(M.wall, 'plaster', 0.35); surface(M.ext, 'plaster', 0.35);
 const house = new THREE.Group(); scene.add(house);
 const wallsG = new THREE.Group(); house.add(wallsG);
 const solids = []; // 2D boxes for walking collisions: [x1,z1,x2,z2]
@@ -239,9 +250,15 @@ function doorLeaf(hx, hz, width, angle, mat, thick, glazed) {
 
 const P = PLAN;
 for (const w of P.walls) wall(w.axis, w.t1, w.t2, w.from, w.to, w.holes, w.ext ? M.ext : M.wall);
+// a piece of the stairwell behind the entrance, seen when that door is open (only while walking)
+const stairG = new THREE.Group(); stairG.userData.keep = true; stairG.visible = false; house.add(stairG);
+{ const sw = new THREE.MeshStandardMaterial({ color: 0xcfcbc2, roughness: 0.95 }), sf = new THREE.MeshStandardMaterial({ color: 0x9b9891, roughness: 0.7 });
+  box(5.5, -1.95, 8.3, -1.85, -0.1, 2.7, sw, stairG); box(5.4, -1.95, 5.5, -0.3, -0.1, 2.7, sw, stairG); box(8.3, -1.95, 8.4, -0.3, -0.1, 2.7, sw, stairG);
+  box(5.4, -1.95, 8.4, -0.3, -0.1, -0.005, sf, stairG); box(5.4, -1.95, 8.4, -0.3, 2.62, 2.7, sw, stairG); box(6.2, -1.86, 7.1, -1.84, 0, 2.05, M.entry, stairG);
+  solids.push([5.4, -1.95, 8.4, -1.85, 4], [5.4, -1.95, 5.5, -0.3, 4], [8.3, -1.95, 8.4, -0.3, 4]); }
 const innerDoors = [];
 for (const d of P.doors) {
-  const open = d.angle * Math.PI / 180, closed = Math.round(open / (Math.PI / 2)) * (Math.PI / 2) || 0;
+  const open = d.angle * Math.PI / 180, closed = d.closed != null ? d.closed * Math.PI / 180 : Math.round(open / (Math.PI / 2)) * (Math.PI / 2) || 0;
   const startOpen = !d.entry; // the entrance door starts closed, the rest open
   const g = doorLeaf(d.x, d.z, d.w, startOpen ? open : closed, d.entry ? M.entry : d.white ? M.frame : M.door, d.entry ? 0.07 : 0.04, !!d.white);
   if (!d.entry && !d.white) innerDoors.push(g);
@@ -279,10 +296,16 @@ function tapOpenable(x, y) { // returns true when a door or window sash was tapp
 
 // floors per room (slightly under the walls so they never flicker)
 const roomLabels = [], floorMats = [];
+function floorUV(g, cx, cz) { const p = g.attributes.position, uv = g.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) + cx, p.getY(i) - cz); }
+// the floor goes on under the open doorways and the passage, so there is no gap between rooms
+for (const [x1, z1, x2, z2, room] of [[4.05, 2.83, 4.17, 2.95, 0], ...P.walls.filter(w => !w.ext).flatMap(w => (w.holes || []).filter(h => h.type === 'door').map(h => w.axis === 'x' ? [h.a, w.t1, h.b, w.t2, 'Передпокій'] : [w.t1, h.a, w.t2, h.b, 'Передпокій']))]) {
+  if (!room) continue; const m = new THREE.Mesh(new THREE.PlaneGeometry(x2 - x1, z2 - z1), M.wall); floorUV(m.geometry, (x1 + x2) / 2, (z1 + z2) / 2);
+  m.rotation.x = -Math.PI / 2; m.position.set((x1 + x2) / 2, 0.001, (z1 + z2) / 2); m.receiveShadow = true; house.add(m); floorMats.push({ m, room, w: 1, h: 1, key: 'stone' });
+}
 for (const r of P.rooms) {
   for (const [x1, z1, x2, z2] of r.rects) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(x2 - x1, z2 - z1), M.wall);
-    floorMats.push({ m, room: r.name, as: r.floorAs, w: x2 - x1, h: z2 - z1, key: r.floor });
+    floorUV(m.geometry, (x1 + x2) / 2, (z1 + z2) / 2); floorMats.push({ m, room: r.name, as: r.floorAs, w: 1, h: 1, key: r.floor });
     m.rotation.x = -Math.PI / 2; m.position.set((x1 + x2) / 2, 0.001, (z1 + z2) / 2); m.receiveShadow = true;
     house.add(m);
   }
@@ -344,7 +367,7 @@ for (const f of P.fixtures) {
     if (f.hob) box(f.hob[0], z1 + 0.06, f.hob[1], z2 - 0.06, 0.9, 0.906, new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.2 }), fx, { cast: false });
     solids.push([x1, z1, x2, z2, 1]);
   } else if (f.type === 'tall' || f.type === 'fridge') {
-    box(x1, z1, x2, z2, 0, 2.25, M.cabinet, fx); solids.push([x1, z1, x2, z2, 1]); // fridge & oven column: full height, cabinet colour
+    box(x1, z1, x2, z2, 0, H - 0.004, M.cabinet, fx); solids.push([x1, z1, x2, z2, 1]); // fridge & oven column: full height, cabinet colour
   } else if (f.type === 'washer') {
     box(x1, z1, x2, z2, 0, 0.85, M.white, fx); solids.push([x1, z1, x2, z2, 1]);
   } else if (f.type === 'vent') {
@@ -377,21 +400,25 @@ for (const f of P.fixtures) {
 
 // ceiling lamps (lit in the evening): a flat ceiling light in the finished looks, a bare bulb on a wire as it is now
 const lamps = [];
-const bulbMat = new THREE.MeshBasicMaterial({ color: 0x8c8c8c }), lampRim = new THREE.MeshStandardMaterial({ color: 0xf4f3f0, roughness: 0.5 });
+const lampRim = new THREE.MeshStandardMaterial({ color: 0xf4f3f0, roughness: 0.5 });
 const lampFin = new THREE.Group(), lampRaw = new THREE.Group(), glowG = new THREE.Group(); house.add(lampFin, lampRaw, glowG);
 const glowTex = canvasTex(128, 128, (g, w) => { const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); gr.addColorStop(0, 'rgba(255,236,200,1)'); gr.addColorStop(0.25, 'rgba(255,214,160,.45)'); gr.addColorStop(1, 'rgba(255,200,140,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, w); }, 1, 1);
 const glowMat = new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85, fog: false });
-for (const [x, z] of P.lamps) {
+const LAMP_NAMES = ['Кухня', 'Вітальня', 'Передпокій', 'Кімната', 'Спальня', 'Ванна', 'Туалет', 'Гардеробна', 'Прохід'];
+const LAMP_IDS = ['kitchen', 'living', 'hall', 'room', 'bed', 'bath', 'wc', 'closet', 'pass'];
+P.lamps.forEach(([x, z], i) => {
   const l = new THREE.PointLight(0xffd29a, 0, 6, 1.6); l.position.set(x, H - 0.3, z); house.add(l);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.2, 0.012, 32), bulbMat); disc.position.set(x, H - 0.062, z);
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.055, 32, 1, true), lampRim); rim.position.set(x, H - 0.03, z);
+  const bm = new THREE.MeshBasicMaterial({ color: 0xb9b8b4 });
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.196, 0.186, 0.014, 72), bm); disc.position.set(x, H - 0.063, z);
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.058, 72), lampRim); rim.position.set(x, H - 0.029, z);
   lampFin.add(disc, rim);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), bulbMat); bulb.position.set(x, H - 0.3, z);
-  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.26, 5), M.entry); wire.position.set(x, H - 0.13, z);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 24, 16), bm); bulb.position.set(x, H - 0.3, z);
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.26, 8), M.entry); wire.position.set(x, H - 0.13, z);
   lampRaw.add(bulb, wire);
   const glow = new THREE.Sprite(glowMat); glow.scale.setScalar(1.1); glow.position.set(x, H - 0.16, z); glowG.add(glow);
-  lamps.push({ l });
-}
+  lamps.push({ l, bm, glow, id: LAMP_IDS[i], name: LAMP_NAMES[i], x, y: H - 0.075, z, ceil: true, power: 2.2, size: 0.34 });
+});
+const ceilLamps = lamps.length;
 mergeStatic(lampFin); mergeStatic(lampRaw);
 // electrical points (sockets, switches…) — heights from the plan legend
 export const POWER = {
@@ -409,37 +436,49 @@ export const POWER = {
   panel: { h: 1.6, c: 0x777f8a, name: 'Щиток квартирний', note: '160 см' }
 };
 const powerG = new THREE.Group(); powerG.visible = false; house.add(powerG);
+const platesG = new THREE.Group(), extraG = new THREE.Group(); house.add(platesG, extraG);
+const extras = []; for (const [room, list] of EXTRA) for (const e of list) if (!e.only || P.closet) extras.push(Object.assign(e, { room, no: extras.length + 1 }));
 let elecMode = false, dimsMode = false;
 const NORM = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
+// which lamps each wall switch controls
+const SWITCHES = [];
+function swKeys(p) {
+  const near = (x, z) => Math.abs(p.x - x) < 0.2 && Math.abs(p.z - z) < 0.2;
+  return near(4.05, 3.3) ? ['kitchen', 'living', 'table'] : near(6.75, 2.95) ? ['room'] : near(8.4, 2.95) ? ['bed'] : near(8.47, 1.3) ? ['bath', 'wc'] : P.closet ? ['hall', 'pass', 'closet'] : ['hall'];
+}
+for (const p of P.power) if (p.k.startsWith('switch')) SWITCHES.push({ x: p.x, y: 0.9, z: p.z, f: p.f, keys: swKeys(p) });
+SWITCHES.push({ x: 10.29, y: 0.68, z: 4.57, f: 'W', keys: ['bed'] }, { x: 10.29, y: 0.68, z: 6.79, f: 'W', keys: ['bed'] });
 const plateGeo = new THREE.BoxGeometry(0.09, 0.09, 0.015), dotGeo = new THREE.SphereGeometry(0.032, 12, 8), plateMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 }), dotMats = {};
 for (const p of P.power) {
   const k = POWER[p.k], [nx, nz] = NORM[p.f];
-  const plate = new THREE.Mesh(plateGeo, plateMat);
-  const wide = p.k === 'socket2' || p.k === 'kitchen' || p.k === 'switch2';
-  if (wide) plate.scale.x = 1.9;
-  plate.position.set(p.x + nx * 0.008, k.h, p.z + nz * 0.008);
-  if (nx) plate.rotation.y = Math.PI / 2;
+  plate(platesG, p.x, k.h, p.z, p.f, p.k.startsWith('switch') ? 'r'.repeat(swKeys(p).length) : { socket: 's', socket2: 'ss', kitchen: 'ss', net: 'n', intercom: 'i', switch: 'r', switch2: 'rr' }[p.k] || 'b');
   const dot = new THREE.Mesh(dotGeo, dotMats[k.c] || (dotMats[k.c] = new THREE.MeshBasicMaterial({ color: k.c })));
   dot.position.set(p.x + nx * 0.06, k.h, p.z + nz * 0.06);
-  powerG.add(plate, dot);
+  powerG.add(dot);
+}
+for (const e of extras) {
+  const [nx, nz] = NORM[e.f]; plate(extraG, e.x + nx * 0.003, e.h, e.z + nz * 0.003, e.f, kindsOf(e));
+  const dot = new THREE.Mesh(dotGeo, dotMats.extra || (dotMats.extra = new THREE.MeshBasicMaterial({ color: 0x1f8f5f }))); dot.position.set(e.x + nx * 0.06, e.h, e.z + nz * 0.06); powerG.add(dot);
 }
 // daylight through the windows: a soft wide spot just inside each glazed opening, pointing into the room
 const winLights = []; let roofShade = null;
 for (const w of P.walls) if (w.ext && w.axis === 'x' && w.t1 > 1) for (const h of (w.holes || [])) if (h.type !== 'door') {
   const cx = (h.a + h.b) / 2, L = new THREE.SpotLight(0xf3f1ec, 0, 5.5, 1.15, 1, 2.1); // short reach + fast decay: window light dies off across the room instead of painting the far wall
+  L.castShadow = true; L.shadow.mapSize.set(1024, 1024); L.shadow.radius = 6; L.shadow.bias = -0.002; L.shadow.normalBias = 0.03; L.shadow.camera.near = 0.05;
   L.position.set(cx, 1.5, w.t1 - 0.12); L.target.position.set(cx, 0.4, w.t1 - 4); house.add(L, L.target);
   winLights.push({ L, w: h.b - h.a });
 }
 // the rest of our building around the flat (the floor above, the roof, the neighbours' flats beside us) — invisible,
 // but it casts shadows, so sunlight can only come in through the windows and never through the ceiling
 {
-  const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, shadowSide: THREE.DoubleSide });
   const block = (x1, z1, x2, z2, y1, y2) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x2 - x1, y2 - y1, z2 - z1), shadowOnly); m.position.set((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2); m.castShadow = true; m.layers.set(2); scene.add(m); return m; };
-  roofShade = block(-40, -16, P.width + 40, P.depth + 0.3, H + 0.001, H + 3.6);      // floor above + roof (only while walking: the doll-house has no lid, so the sun shines in)
-  block(-40, -16, -0.3, P.depth + 0.3, 0, H + 0.001);                   // flats on the left
-  block(P.width + 0.3, -16, P.width + 40, P.depth + 0.3, 0, H + 0.001); // flats on the right
-  block(-0.3, -16, P.width + 0.3, -0.3, 0, H + 0.001);                  // the corridor side
-  sun.shadow.camera.layers.enable(2);
+  roofShade = block(-40, -16, P.width + 40, P.depth + 0.3, H + 0.16, H + 3.6);      // floor above + roof (only while walking: the doll-house has no lid, so the sun shines in)
+  block(-40, P.depth + 0.302, P.width + 40, P.depth + 0.32, H - 0.02, H + 0.3);
+  block(-40, -16, -0.31, P.depth + 0.3, 0, H + 0.3);                   // flats on the left
+  block(P.width + 0.31, -16, P.width + 40, P.depth + 0.3, 0, H + 0.3); // flats on the right
+  block(-0.3, -16, P.width + 0.3, -0.31, 0, H + 0.3);                  // the corridor side
+  sun.shadow.camera.layers.enable(2); camera.layers.enable(2);
 }
 // ceiling — only while walking, so the doll-house view stays open
 const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(P.width + 0.6, P.depth + 0.6), new THREE.MeshStandardMaterial({ color: 0xfbfaf7, roughness: 1, envMapIntensity: 1.7 }));
@@ -463,12 +502,12 @@ const baseG = new THREE.Group(); house.add(baseG);
       if (!hit && start != null) { if (t - start > 0.06) alongX ? piece(start, fixed, Math.min(t, b), fixed - out * BT) : piece(fixed, start, fixed - out * BT, Math.min(t, b)); start = null; }
     }
   };
-  for (const r of P.rooms) if (r.name !== 'Балкон') for (const [x1, z1, x2, z2] of r.rects) { run(z1, x1, x2, true, -1); run(z2, x1, x2, true, 1); run(x1, z1, z2, false, -1); run(x2, z1, z2, false, 1); }
+  for (const r of P.rooms) if (!['Балкон', 'Ванна', 'Туалет'].includes(r.name)) for (const [x1, z1, x2, z2] of r.rects) { run(z1, x1, x2, true, -1); run(z2, x1, x2, true, 1); run(x1, z1, z2, false, -1); run(x2, z1, z2, false, 1); }
   for (const f of P.fixtures) if (f.type === 'vent') { const [x1, z1, x2, z2] = f.r; piece(x2, z1, x2 + BT, z2 + BT); piece(x1, z2, x2, z2 + BT); }
 }
 // everything that never moves becomes one mesh per material: a few dozen draw calls instead of several hundred
 for (const o of openables) { mergeStatic(o.g, true); o.g.traverse(m => { m.userData.openable = o.g; }); } // a door or a sash: one mesh per material, still tappable
-mergeStatic(baseG); mergeStatic(radG); mergeStatic(archG); archG.userData.keep = true; mergeStatic(fx); mergeStatic(powerG); mergeStatic(wallsG);
+mergeStatic(baseG); mergeStatic(radG); mergeStatic(archG); archG.userData.keep = true; mergeStatic(fx); mergeStatic(powerG); mergeStatic(platesG); mergeStatic(extraG); mergeStatic(wallsG);
 
 // walls get a little darker towards the floor and (under a ceiling) towards the ceiling — cheap ambient occlusion in the shader
 const wallAO = { value: 0 };
@@ -537,6 +576,7 @@ function addWallAO(mat) {
   return mat;
 }
 addWallAO(M.wall);
+const daylight = bakeDaylight(P, fullWalls);
 // daylight falls off with distance from the windows — apply to the kitchen surfaces (and anything passed hooks.addDepth)
 function addDepthShade(mat) {
   mat.onBeforeCompile = sh => {
@@ -559,7 +599,7 @@ function aoPaint(c, furniture) {
     g.fillRect((x1 - grow - aoBox.x0) * AOK - OFF, (z1 - grow - aoBox.z0) * AOK, (x2 - x1 + grow * 2) * AOK, (z2 - z1 + grow * 2) * AOK);
   };
   for (const q of solids) {
-    if (q[4] === 3) continue;
+    if (q[4] >= 3) continue;
     if (!q[4]) blob(q[0], q[1], q[2], q[3], 24, 0.5, 0.03);
     else if (furniture && !elecMode && !(q[4] === 1 && raw)) blob(q[0], q[1], q[2], q[3], 13, 0.42, 0.01);
   }
@@ -635,20 +675,21 @@ const blockAt = dl => Math.atan2(outside.top - 1.2, SUN.gap / Math.max(0.2, Math
 /* ================= views ================= */
 let mode = Q.get('mode') || store.get('mode', 'doll'); // doll | walk | plan
 let lowWalls = store.get('low', false), evening = Q.get('night') ? true : store.get('evening', false);
-const orbit = { yaw: store.get('yaw', -0.5), pitch: 0.95, dist: 15, tx: CX, tz: CZ + 0.3 };
+const orbit = { yaw: store.get('yaw', -0.5), pitch: 0.95, dist: Math.min(26, 15 * Math.max(1, 1.15 / (innerWidth / Math.max(1, innerHeight)))), tx: CX, tz: CZ + 0.3 };
 const walker = { x: P.start[0], z: P.start[1], yaw: P.start[2], pitch: -0.05, bob: 0, goal: null };
 if (Q.get('yaw')) orbit.yaw = +Q.get('yaw');
+walker.x = 2.2; walker.z = 7.0; walker.yaw = -0.35; // web: start in the living room, facing the kitchen
 if (Q.get('wx')) { walker.x = +Q.get('wx'); walker.z = +Q.get('wz'); walker.yaw = +(Q.get('wyaw') || 0); }
 
 function applyWalls() {
   const s = mode === 'walk' ? 1 : lowWalls ? 0.42 : 1;
-  wallsG.scale.y = s; ceiling.visible = aoCeil.m.visible = mode === 'walk'; wallAO.value = depthShade.value = mode === 'walk' ? 1 : 0;
+  wallsG.scale.y = s; ceiling.visible = aoCeil.m.visible = mode === 'walk'; wallAO.value = mode === 'walk' ? 0.6 : 0; depthShade.value = 0;
   const full = mode === 'walk' || !lowWalls;
   // sunlight comes in through the windows only — never through the open top — whenever the walls stand full height
   // (doll-house and walk). With the walls cut down (low) or in the flat plan there is no lid to block, so the roof shade is off.
-  roofShade.visible = mode !== 'plan' && full;
+  stairG.visible = mode === 'walk'; roofShade.visible = true; sun.userData.full = full && mode !== 'plan'; // the sun comes in through the windows only, in every view
   if (interiorG) interiorG.traverse(o => { if (o.userData.wallLike) { o.scale.y = s; o.position.y = (o.userData.y1 + o.userData.h / 2) * s; } if (o.userData.hideLow) o.visible = full; });
-  lampFin.visible = full && !raw; lampRaw.visible = full && raw; glowG.visible = full && lampsLit;
+  lampFin.visible = full && !raw; lampRaw.visible = full && raw; glowG.visible = full;
   invalidate(true);
 }
 // the user's own paint: { walls: { room: 0xRRGGBB }, floors: { room: floorKey } }, separately for each layout
@@ -670,13 +711,13 @@ function normPaint(ps) {
 }
 paintSet = normPaint(paintSet);
 // interior look: 'raw' (as it is now), 'base' (first finished version) or a designed style from interior.js
-let look = Q.get('look') || (Q.get('raw') === '0' ? 'base' : Q.get('raw') === '1' ? 'raw' : null) || store.get('look', store.get('raw', true) ? 'raw' : 'base');
+let look = Q.get('look') || (Q.get('raw') === '0' ? 'base' : Q.get('raw') === '1' ? 'raw' : null) || store.get('look', 'scandi');
 if (!STYLES.some(st => st.id === look)) look = 'raw';
 // furniture arrangement of the living-kitchen: 0 along the wall, 1 dining by the window, 2 corner sofa
 let arrange = Q.get('arr') != null ? +Q.get('arr') : +store.get('arr', 0);
 if (!(arrange >= 0 && arrange <= 7)) arrange = 0;
 const ARRANGES = [
-  ['Вздовж стіни', 'диван під стіною, ТВ навпроти'],
+  ['Найзручніша', 'стіл торцем до стіни, вільний вхід, диван навпроти ТВ'],
   ['Їдальня біля вікна', 'обід у світлі + кухня-острів (П)'],
   ['Кутовий диван', 'Г-подібний лаунж у кутку'],
   ['Диван до вікна', 'лаунж на краєвид, два крісла'],
@@ -685,7 +726,15 @@ const ARRANGES = [
   ['Острів по центру', 'їмо за островом, лаунж до вікон'],
   ['Г-кухня, півострів', 'стійка завертає вниз, обід біля вікна']
 ];
-let raw = look === 'raw', interiorG = null, lampsLit = false;
+let raw = look === 'raw', interiorG = null, lampsLit = false, seasonG = null, seasonNow = 'none', seasonPick = Q.get('season') || store.get('season', 'auto'), lampKey = '', lightReady = false, lampAuto = false;
+let lampSt = Q.get('lamps') ? Object.fromEntries(Q.get('lamps').split(',').map(k => [k, true])) : store.get('lampSt', {}) || {};
+const lampIsOn = l => lampSt[l.id] != null ? !!lampSt[l.id] : l.ceil && lampAuto;
+function applyLamps() {
+  lampsLit = false;
+  for (const l of lamps) { const on = lampIsOn(l); if (on) lampsLit = true; l.l.visible = on; l.l.intensity = on ? l.power : 0; if (l.bm) l.bm.color.set(on ? (l.lit || 0xfff2d6) : (l.dark || 0xb9b8b4)); if (l.bm) l.bm.userData.lit = on; if (l.glow) l.glow.visible = on; }
+  chipsState(); invalidate(true);
+}
+function lampToggle(ids) { const on = ids.some(id => { const l = lamps.find(q => q.id === id); return l && lampIsOn(l); }); for (const id of ids) lampSt[id] = !on; store.set('lampSt', lampSt); applyLamps(); }
 const DEF = { wall: M.wall.color.getHex(), door: M.door.color.getHex(), cabinet: M.cabinet.color.getHex(), counter: M.counter.color.getHex() };
 const styleFloorMats = new Map();
 function styleFloor(f, key) {
@@ -693,7 +742,9 @@ function styleFloor(f, key) {
   if (!styleFloorMats.has(k)) {
     const coarse = key === 'polished' || key === 'concrete';
     const t = floorTex(key).clone(); t.repeat.set(f.w * (coarse ? 0.4 : 0.7), f.h * (coarse ? 0.4 : 0.7)); t.needsUpdate = true;
-    styleFloorMats.set(k, new THREE.MeshStandardMaterial({ map: t, roughness: key.startsWith('tile') ? 0.22 : key === 'polished' ? 0.32 : key === 'concrete' ? 0.95 : key === 'stone' ? 0.6 : 0.5, envMapIntensity: key === 'concrete' ? 0.6 : 1 }));
+    const nk = 'n:' + key; if (!floorCache[nk]) { const nt = new THREE.CanvasTexture(normalCanvas(floorTex(key).image, key === 'concrete' || key === 'polished' ? 0.6 : 1.1)); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.anisotropy = 8; floorCache[nk] = nt; }
+    const nm = floorCache[nk].clone(); nm.repeat.copy(t.repeat); nm.rotation = t.rotation; nm.needsUpdate = true; // relief from the same picture
+    styleFloorMats.set(k, new THREE.MeshStandardMaterial({ map: t, normalMap: nm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: key.startsWith('tile') ? 0.22 : key === 'polished' ? 0.32 : key === 'concrete' ? 0.95 : key === 'stone' ? 0.6 : 0.5, envMapIntensity: key === 'concrete' ? 0.6 : 1 }));
   }
   return styleFloorMats.get(k);
 }
@@ -707,15 +758,32 @@ function applyFinish() {
   const S = STYLES.find(st => st.id === look); raw = look === 'raw';
   const styled = !!S.wall;
   applyFloors();
+  extraG.visible = !raw || elecMode;
   fx.visible = !raw && !elecMode; archG.visible = baseG.visible = !raw; for (const d of innerDoors) d.visible = !raw;
   if (raw) for (const o of openables) if (o.inner && !o.open) toggleOpenable(o);
   M.wall.color.set(styled ? S.wall : DEF.wall); M.door.color.set(styled ? S.door : DEF.door);
+  for (const [m, c] of [[M.counter, S.counter], [M.door, S.door]]) { // timber gets its grain, painted or stone ones stay smooth
+    const timber = styled ? [0xc9a77c, 0x8d6a4a, 0xb79a78].includes(c) : m === M.door;
+    if (timber && !m.map) surface(m, 'wood', 0.5); else if (!timber && m.map) m.map = m.normalMap = null;
+    m.needsUpdate = true;
+  }
   M.cabinet.color.set(styled ? S.cabinet : DEF.cabinet); M.counter.color.set(styled ? S.counter : DEF.counter);
   if (interiorG) { house.remove(interiorG); interiorG.traverse(o => { if (o.geometry && !o.geometry.userData.cached) o.geometry.dispose(); if (o.material && o.material.userData.own) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); interiorG = null; }
   for (let i = solids.length - 1; i >= 0; i--) if (solids[i][4] === 2) solids.splice(i, 1);
   if (styled) { interiorG = buildInterior(S, P, solids, { canvasTex, addWallAO, addDepth: addDepthShade, layout: arrange }); mergeStatic(interiorG); interiorG.visible = !elecMode; house.add(interiorG); }
+  triUV(house); useDaylight(house);
   refreshAO();
-  for (const l of lamps) l.l.color.set(styled ? S.lamp : 0xffd29a);
+  // small lamps that come with the furniture, and the season's decorations
+  for (const l of lamps.splice(ceilLamps)) house.remove(l.l);
+  if (seasonG) { house.remove(seasonG); seasonG.traverse(o => { if (o.geometry) o.geometry.dispose(); }); seasonG = null; }
+  if (styled) {
+    const id = seasonPick === 'auto' ? seasonFor(SUN.m, SUN.d) : seasonPick, sp = interiorG.userData.spots.slice(); seasonNow = id;
+    seasonG = buildSeason(id, { S, P, LAY: arrange, spots: sp, solids }); mergeStatic(seasonG); seasonG.visible = !elecMode; house.add(seasonG); triUV(seasonG); useDaylight(seasonG);
+    for (const q of sp) { const l = new THREE.PointLight(0xffd29a, 0, 6, 1.6); l.position.set(q.x, q.y, q.z); house.add(l); lamps.push(Object.assign({ l }, q)); }
+  }
+  const key = lamps.map(l => l.id + l.x.toFixed(2) + l.z.toFixed(2)).join(); if (key !== lampKey) { lampKey = key; bakeLamps(P, fullWalls, lamps); }
+  lamps.forEach((l, i) => { l.l.distance = LAMP_REACH + i * 0.01; l.l.color.set(l.col || (styled ? S.lamp : 0xffd29a)); if (!l.col) l.l.color.lerp(new THREE.Color(0xffffff), ['bath', 'wc', 'kitchen', 'closet'].includes(l.id) ? 0.8 : 0.5); });
+  chipsBuild(); if (lightReady) applyLamps();
   $('vFinish').textContent = S.short; $('bFinish').classList.toggle('on', look !== 'raw');
   applyWalls();
 }
@@ -725,9 +793,11 @@ function openStyles() {
   const LAYOUTS = [['plan', 'Як у забудовника', 'відкритий передпокій'], ['closet', 'З гардеробною', 'гардеробна біля кухні, прохід 114 см']];
   p.innerHTML = '<div class="sec">Планування</div>' + LAYOUTS.map(([id, n, sub]) => `<button class="chip${id === LAYOUT ? ' on' : ''}" data-layout="${id}"><b>${n}</b><span>${sub}</span></button>`).join('') +
     '<div class="sec">Інтер\'єр</div>' + STYLES.map(st => `<button class="chip${st.id === look ? ' on' : ''}" data-id="${st.id}"><b>${st.name}</b><span>${st.sub}</span></button>`).join('') +
+    '<div class="sec">Сезонний декор</div><div class="row2">' + SEASONS.map(([id, n]) => `<button class="mini${id === seasonPick ? ' on' : ''}" data-season="${id}">${n}</button>`).join('') + '</div>' +
     '<div class="sec">Розстановка меблів</div>' + ARRANGES.map(([n, sub], i) => `<button class="chip${i === arrange ? ' on' : ''}" data-arr="${i}"><b>${n}</b><span>${sub}</span></button>`).join('');
   p.querySelectorAll('[data-layout]').forEach(c => c.addEventListener('click', () => { if (c.dataset.layout === LAYOUT) { p.hidden = true; return; } store.set('layout', c.dataset.layout); location.reload(); }));
   p.querySelectorAll('.chip[data-id]').forEach(c => c.addEventListener('click', () => { look = c.dataset.id; store.set('look', look); applyFinish(); p.hidden = true; }));
+  p.querySelectorAll('[data-season]').forEach(c => c.addEventListener('click', () => { seasonPick = c.dataset.season; store.set('season', seasonPick); const s = SEASONS.find(q => q[0] === seasonPick); if (s[2]) { SUN.m = s[2][0]; SUN.d = s[2][1]; SUN.live = false; applyLight(); } else if (seasonPick === 'auto') { Object.assign(SUN, kyivNow(), { live: true }); applyLight(); } if (look === 'raw' || look === 'base') { look = 'scandi'; store.set('look', look); } applyFinish(); p.hidden = true; }));
   p.querySelectorAll('[data-arr]').forEach(c => c.addEventListener('click', () => { arrange = +c.dataset.arr; store.set('arr', arrange); if (look === 'raw' || look === 'base') { look = 'scandi'; store.set('look', look); } applyFinish(); p.hidden = true; }));
   p.hidden = false;
 }
@@ -747,20 +817,20 @@ function applyLight() {
   if (scene.environment !== (useEnv ? envTex : null)) scene.environment = useEnv ? envTex : null;
   hemi.intensity = walkM ? 0.05 + 0.08 * day : 0.1 + 0.5 * day;
   scene.environmentIntensity = walkM ? 0.05 + 0.12 * day : 0.08 + 0.3 * day;
-  winFill.intensity = evening ? 0 : (walkM ? 1.35 : 0.45) * day; // window-direction fill is the main indoor light while walking
+  winFill.intensity = 0; // it had no shadows and shone through walls; see daylight.js
   if (!useEnv) hemi.intensity = walkM ? 0.1 + 0.6 * day : 0.2 + 0.8 * day;
   hemi.groundColor.set(useEnv ? 0xa89e90 : 0xd6d0c6);
+  if (walkM && !evening) { hemi.intensity += 1.9 * day; hemi.groundColor.set(0xe0d9ce); if (useEnv) scene.environmentIntensity += 0.45 * day; }
+  if (!walkM && !evening) { hemi.intensity += 0.95 * day; hemi.groundColor.set(0xe0d9ce); if (useEnv) scene.environmentIntensity += 0.2 * day; } // web: bounced daylight, so white walls read as white
   for (const { L, w } of winLights) { L.intensity = evening ? 0 : (walkM ? 4 : 3) * w * day; L.visible = !lite && L.intensity > 0.02; }
+  dayU.k.value = evening ? 0 : (walkM ? 1 : 0.6) * day;
   outdoorGlow(walkM ? 0.22 * day : 0.04 * day);
   const night = evening || el < -4;
   document.body.classList.toggle('night', night);
-  sun.intensity = el > 0 ? 2.8 * THREE.MathUtils.smoothstep(el, 0, 10) : 0; sun.visible = sun.intensity > 0.02;
+  sun.intensity = el > 0 && sun.userData.full !== false ? 2.8 * THREE.MathUtils.smoothstep(el, 0, 10) : 0; sun.visible = sun.intensity > 0.02;
   sun.color.setHSL(0.09, 0.9, 0.55 + 0.4 * THREE.MathUtils.smoothstep(el, 0, 25));
   sun.position.copy(dirTo(st.az, Math.max(el, 1), SUN.orient).multiplyScalar(45)).add(sun.target.position);
-  const lampsOn = evening || el < 2;
-  lampsLit = lampsOn;
-  for (const { l } of lamps) { l.intensity = lampsOn ? 3.2 : 0; l.visible = lampsOn; }
-  bulbMat.color.set(lampsOn ? 0xfff2d6 : 0xb9b8b4); glowG.visible = lampsOn && (walkM || !lowWalls);
+  lampAuto = evening || el < 2; lightReady = true; glowG.visible = walkM || !lowWalls; applyLamps();
   $('bLight').classList.toggle('on', evening);
   $('vLight').textContent = evening ? 'Вечір' : 'День';
   $('vSun').textContent = hhmm(SUN.h); $('bSun').title = SUN.d + ' ' + MNAMES[SUN.m];
@@ -932,7 +1002,9 @@ function moveJoy(e) {
   joy.x = dx / R; joy.y = dy / R; jk.style.transform = `translate(${dx}px,${dy}px)`;
 }
 const keys = new Set();
-addEventListener('keydown', e => keys.add(e.key)); addEventListener('keyup', e => keys.delete(e.key));
+const KC = { KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd' };
+addEventListener('keydown', e => { if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName || '')) return; if (e.key.startsWith('Arrow') && mode === 'walk') e.preventDefault(); keys.add(KC[e.code] || e.key); });
+addEventListener('keyup', e => keys.delete(KC[e.code] || e.key)); addEventListener('blur', () => keys.clear());
 
 // tap a room in doll/plan view → walk into it
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -956,7 +1028,8 @@ let tipRoom = null, tipHit = null;
 function showTip(x, y, room, hit) {
   const t = $('tip'); tipRoom = room; tipHit = hit.clone();
   const lab = roomLabels.find(l => l.name === room.name);
-  t.innerHTML = `<b>${room.name}</b><span>${lab.area.toFixed(2).replace('.', ',')} м²</span><button id="goIn">Зайти сюди</button>`;
+  t.innerHTML = `<b>${room.name}</b><span>${lab.area.toFixed(2).replace('.', ',')} м²</span><button id="goIn">Зайти сюди</button><div class="tl">${lamps.filter(l => room.rects.some(([a, b, c, d]) => l.x >= a && l.x <= c && l.z >= b && l.z <= d)).map(l => `<button type="button" data-lamp="${l.id}"><i></i>${l.name}</button>`).join('')}</div>`;
+  t.querySelectorAll('[data-lamp]').forEach(b => { b.onclick = () => lampToggle([b.dataset.lamp]); }); chipsState();
   t.hidden = false; t.style.left = Math.min(innerWidth - 190, x + 10) + 'px'; t.style.top = Math.max(10, y - 90) + 'px';
   $('goIn').onclick = () => {
     if (!blocked(tipHit.x, tipHit.z)) { walker.x = tipHit.x; walker.z = tipHit.z; }
@@ -1039,6 +1112,7 @@ for (const p of P.power) {
   const k = POWER[p.k], [nx, nz] = NORM[p.f];
   tag(new THREE.Vector3(p.x + nx * 0.12, k.h + 0.08, p.z + nz * 0.12), `${k.name.replace('Подвійна розетка над стільницею', 'Розетка над стільницею')} · <b>${k.note}</b>`, 'elec');
 }
+for (const e of extras) { const [nx, nz] = NORM[e.f]; tag(new THREE.Vector3(e.x + nx * 0.1, e.h + 0.02, e.z + nz * 0.1), `<b>${e.no}</b><span> ${e.name}, ${Math.round(e.h * 100)} см</span>`, 'elec new'); }
 tag(new THREE.Vector3(7.57, 1.95, 0.15), 'Щиток · <b>160 см</b>', 'elec');
 const tagRay = new THREE.Raycaster(); let tagFrame = 0, wallMeshes = null;
 function drawTags(final) {
@@ -1046,7 +1120,7 @@ function drawTags(final) {
   const check = mode === 'walk' && (final || tagFrame++ % 8 === 0);
   if (check && !wallMeshes) { wallMeshes = []; wallsG.traverse(o => { if (o.isMesh && o.material !== M.glass) wallMeshes.push(o); }); }
   for (const t of tags) {
-    const on = t.kind === 'dims' ? dimsMode : elecMode;
+    const on = t.kind === 'dims' ? dimsMode : elecMode && (mode === 'walk' || t.kind === 'elec new'); // from above only the numbers of the new points, or the labels cover the flat
     if (!on) { t.el.style.display = 'none'; continue; }
     const dist = t.pos.distanceTo(camera.position);
     if (mode === 'walk' && dist > 7) { t.el.style.display = 'none'; continue; }
@@ -1058,13 +1132,39 @@ function drawTags(final) {
   }
 }
 
+/* ================= light buttons: next to every switch, and next to every small lamp ================= */
+let chips = [];
+function chipsBuild() {
+  const box = $('chips'); box.innerHTML = ''; chips = []; const seen = new Set();
+  const make = (pos, keys, far) => {
+    const ls = keys.map(k => lamps.find(l => l.id === k)).filter(Boolean); if (!ls.length) return;
+    const el = document.createElement('div'); el.className = 'chipbox'; el.style.display = 'none';
+    for (const l of ls) { const b = document.createElement('button'); b.type = 'button'; b.dataset.lamp = l.id; b.innerHTML = '<i></i>'; b.append(l.name); b.onclick = () => lampToggle([l.id]); el.append(b); }
+    box.append(el); chips.push({ el, pos, far, hid: false });
+  };
+  for (const s of SWITCHES) { const [nx, nz] = NORM[s.f]; make(new THREE.Vector3(s.x + nx * 0.06, s.y + 0.16, s.z + nz * 0.06), s.keys, 3.4); }
+  for (const l of lamps) if (!l.ceil) make(new THREE.Vector3(l.x, l.y + (l.up || 0.22), l.z), [l.id], 2.9);
+}
+function chipsState() { document.querySelectorAll('[data-lamp]').forEach(b => { const l = lamps.find(q => q.id === b.dataset.lamp), on = !!l && lampIsOn(l); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+const chipRay = new THREE.Raycaster();
+function drawChips() {
+  const show = mode === 'walk' && !tapeOn && !paintOn && !photo && !elecMode;
+  if (show && !wallMeshes) { wallMeshes = []; wallsG.traverse(o => { if (o.isMesh && o.material !== M.glass) wallMeshes.push(o); }); }
+  for (const c of chips) {
+    let ok = show; const d = ok ? c.pos.distanceTo(camera.position) : 9; ok = ok && d < c.far;
+    if (ok) { v3.copy(c.pos).project(camera); ok = v3.z < 1 && Math.abs(v3.x) < 0.95 && Math.abs(v3.y) < 0.95; }
+    if (ok) { const px = (v3.x + 1) / 2 * innerWidth, py = (1 - v3.y) / 2 * innerHeight; chipRay.set(camera.position, c.pos.clone().sub(camera.position).normalize()); chipRay.far = d - 0.1; ok = !chipRay.intersectObjects(wallMeshes, false).length; if (ok) c.el.style.transform = `translate(${Math.min(innerWidth - 70, Math.max(70, px))}px,${py}px) translate(-50%,-50%)`; }
+    c.el.style.display = ok ? '' : 'none';
+  }
+}
+
 /* ================= tape measure: tap two points anywhere — walls, floor, furniture — and read the distance ================= */
 const TAPE_KEY = 'tape.' + LAYOUT; var tapeReady = true;
 const tapeG = new THREE.Group(); scene.add(tapeG);
 const tapeTex = (() => { // yellow tape with a black tick every 10 cm (the texture is 10 cm long)
   const c = document.createElement('canvas'); c.width = 64; c.height = 16; const g = c.getContext('2d');
   g.fillStyle = '#f3c623'; g.fillRect(0, 0, 64, 16); g.fillStyle = '#1e2128'; g.fillRect(0, 0, 3, 16); g.fillRect(32, 0, 2, 7);
-  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 })();
 const tapeEndMat = new THREE.MeshBasicMaterial({ color: 0xc9733a });
 const tapeGhostMat = new THREE.MeshBasicMaterial({ color: 0xc9733a, transparent: true, opacity: 0.35, depthTest: false });
@@ -1088,7 +1188,7 @@ function tapeTargets() {
   return out;
 }
 function tapePick(x, y) {
-  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.layers.mask = camera.layers.mask;
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.layers.mask = camera.layers.mask & ~4;
   const hit = ray.intersectObjects(tapeTargets(), false).find(h => h.distance > 0.05 && h.distance < 60);
   ray.layers.set(0);
   if (!hit) { const p = new THREE.Vector3(); return ray.ray.intersectPlane(floorPlane, p) ? p : null; }
@@ -1436,7 +1536,7 @@ function paintBar() {
     bv == null ? `Торкніться кімнати — повернути ${what} ${paintTab === 'ceil' ? 'білою' : 'як у стилі'}` : paintTab === 'walls' && patBrush ? `Торкніться кімнати — шпалери «${PATS[patBrush]}» кольору «${bn}»` : paintTab === 'ceil' ? `Торкніться кімнати — стеля «${bn}»` : `Торкніться кімнати, щоб зробити ${what} «${bn}»`;
 }
 function paintTap(x, y) {
-  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.layers.mask = camera.layers.mask;
+  ndc.set(x / innerWidth * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); ray.layers.mask = camera.layers.mask & ~4;
   const hit = ray.intersectObjects(tapeTargets(), false).find(h => h.distance > 0.05 && h.distance < 60);
   ray.layers.set(0);
   let p = null;
@@ -1717,19 +1817,21 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
 $('bWalls').addEventListener('click', () => { lowWalls = !lowWalls; store.set('low', lowWalls); $('bWalls').classList.toggle('on', lowWalls); applyWalls(); lidShow(); });
 $('bFinish').addEventListener('click', () => { $('sunp').hidden = true; openStyles(); });
 $('bSun').addEventListener('click', openSun);
-$('bLight').addEventListener('click', () => { evening = !evening; store.set('evening', evening); applyLight(); });
+$('bLight').addEventListener('click', () => { evening = !evening; lampSt = {}; store.set('lampSt', lampSt); store.set('evening', evening); applyLight(); });
 $('bLabels').addEventListener('click', () => { $('bLabels').classList.toggle('on'); store.set('labels', $('bLabels').classList.contains('on')); });
 function setElec(on) { // electricity view: no furniture, every socket and switch visible with its height
-  elecMode = on; powerG.visible = on; store.set('power', on); $('bPower').classList.toggle('on', on); $('legend').hidden = !on;
-  if (interiorG) interiorG.visible = !on; fx.visible = !raw && !on;
+  elecMode = on; powerG.visible = on; store.set('power', on); $('bPower').classList.toggle('on', on); $('legend').hidden = !on; extraG.visible = !raw || on; document.body.classList.toggle('elec', on);
+  if (interiorG) interiorG.visible = !on; if (seasonG) seasonG.visible = !on; fx.visible = !raw && !on;
   refreshAO(); invalidate(true);
 }
 $('bPower').addEventListener('click', () => setElec(!elecMode));
 $('bDims').addEventListener('click', () => { dimsMode = !dimsMode; dimsG.visible = dimsMode; store.set('dims', dimsMode); $('bDims').classList.toggle('on', dimsMode); });
 if (store.get('power', false) || Q.get('power')) setElec(true);
 if (store.get('dims', false) || Q.get('dims')) $('bDims').click();
-$('legend').innerHTML = Object.values(POWER).filter((v, i, a) => a.findIndex(o => o.c === v.c && o.h === v.h) === i)
+$('legend').innerHTML = '<h3>Додав до плану забудовника</h3>' + EXTRA.map(([room, list]) => `<h4>${room}</h4>` + list.filter(e => e.no).map(e => `<p><b>${e.no}</b><span>${e.name}, ${Math.round(e.h * 100)} см<small>${e.t}</small></span></p>`).join('')).join('') +
+  '<p class="nb">Це пропозиція під меблі. Лінії, автомати, ПЗВ і відстані у ванній має підтвердити електрик.</p><h3>Уже є за планом</h3>' + Object.values(POWER).filter((v, i, a) => a.findIndex(o => o.c === v.c && o.h === v.h) === i)
   .map(v => `<div><i style="background:#${v.c.toString(16).padStart(6, '0')}"></i>${v.name.replace('Подвійна розетка над стільницею', 'Розетки кухні').replace('Подвійна розетка', 'Розетка')}<em>${v.note}</em></div>`).join('');
+$('jysk').innerHTML = JYSK.map(j => `<div class="row"><span><a href="${j.url}" target="_blank" rel="noopener">${j.name}</a><small>${j.dim}${j.n > 1 ? ', ' + j.n + ' шт.' : ''}, ${j.where}</small></span><b>${(j.price * j.n).toLocaleString('uk-UA')} грн</b></div>`).join('') + `<div class="row sum"><span>Разом за звичайними цінами</span><b>${JYSK.reduce((s, j) => s + j.price * j.n, 0).toLocaleString('uk-UA')} грн</b></div>`;
 $('bMore').addEventListener('click', () => $('panel').classList.add('open'));
 $('close').addEventListener('click', () => $('panel').classList.remove('open'));
 $('bWalls').classList.toggle('on', lowWalls);
@@ -1777,13 +1879,76 @@ function setQuality(q, init) {
   slowRuns = 0; ema = 16; tuneN = 0;
   document.querySelectorAll('[data-q]').forEach(b => b.classList.toggle('on', b.dataset.q === q));
   $('qNote').textContent = q === 'auto' ? (lite ? 'Авто: планшету було важко, тож увімкнено легший малюнок.' : 'Авто: поки рухаєшся — малюнок трохи простіший, зупинишся — стає чітким. Саме підлаштовується під планшет.')
-    : q === 'lite' ? 'Легка: без відблисків і м\'якого світла з вікон — для слабкого планшета або щоб менше грівся.' : 'Найкраща: нічого не спрощується навіть у русі.';
+    : q === 'lite' ? 'Легка: без відблисків і м\'якого світла з вікон — для слабкого пристрою або щоб менше грівся.' : 'Найкраща: нічого не спрощується навіть у русі.';
   applyLight();
 }
 document.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => setQuality(b.dataset.q)));
+/* ================= «Фото» ================= */
+let photo = null, photoBusy = false, photoEnd = 0, phShown = 0;
+const PH_MAX = Q.get('phmax') ? +Q.get('phmax') : 400;
+const roomEdges = ax => [...new Set(P.rooms.flatMap(r => r.rects.flatMap(q => [q[ax], q[ax + 2]])).concat(P.walls.filter(w => !w.ext && (w.axis === 'x') === (ax === 1)).flatMap(w => [w.t1, w.t2])).map(v => +v.toFixed(3)))];
+function planColor(data, x, z, c) { // colour written for this spot of the plan, if any
+  const i = Math.floor((x - PB.x0) * PTW / (PB.x1 - PB.x0)), j = Math.floor((z - PB.z0) * PTH / (PB.z1 - PB.z0)); if (i < 0 || j < 0 || i >= PTW || j >= PTH) return false;
+  const k = (j * PTW + i) * 4; if (data[k + 3] < 128) return false; c.setRGB(data[k] / 255, data[k + 1] / 255, data[k + 2] / 255, THREE.SRGBColorSpace); return true;
+}
+const anyPaint = data => { for (let i = 3; i < data.length; i += 4) if (data[i] > 127) return true; return false; };
+function photoPaint(m) {
+  if (m === ceiling) return anyPaint(ceilData) ? (x, z, n, c) => planColor(ceilData, x, z, c) || c.copy(m.material.color) : null;
+  const wallish = m.material === M.wall || m.material === M.ext || (m.userData.wallLike && m.material.userData.kind === 'plaster');
+  if (!wallish || !(accU.n.value > 0 || anyPaint(paintData))) return null;
+  return (x, z, n, c) => {
+    for (let i = 0; i < accU.n.value; i++) { const a = accU.a.value[i], b = accU.b.value[i], alongX = a.x > 0.5, nn = alongX ? n.x : n.z, at = alongX ? x : z, t = alongX ? z : x; if (nn * b.w > 0.5 && Math.abs(at - a.y) < 0.05 && t >= a.z && t <= a.w) { c.setRGB(b.x, b.y, b.z); return true; } }
+    return planColor(paintData, x + n.x * 0.06, z + n.z * 0.06, c) || c.copy(m.material.color);
+  };
+}
+async function takePhoto() {
+  if (photo || photoBusy) return; photoBusy = true;
+  setTape(false); setPaint(false); for (const id of ['styles', 'sunp']) $(id).hidden = true; $('panel').classList.remove('open'); hideTip();
+  document.body.classList.add('photo'); $('phMsg').textContent = 'Готую сцену…'; $('phBar').style.width = '0';
+  walker.goal = null; hideMarker(); keys.clear();
+  const small = Math.min(innerWidth, innerHeight) < 600 || matchMedia('(pointer:coarse)').matches, px = Q.get('phpx') ? +Q.get('phpx') : small ? 5e5 : 1.25e6;
+  curPR = Math.min(DPR, Math.sqrt(px / Math.max(1, innerWidth * innerHeight))); renderer.setPixelRatio(curPR); updateCamera(); renderer.render(scene, camera);
+  await new Promise(r => setTimeout(r, 80)); // the message is on screen before the heavy part
+  try {
+    const st = sunAt(kyivDate(SUN.y, SUN.m, SUN.d, SUN.h)), el = evening ? -20 : st.el, up = THREE.MathUtils.smoothstep(el, -7, 6), sunK = THREE.MathUtils.smoothstep(el, 0, 14);
+    photo = await startPhoto(renderer, {
+      scene, camera, glass: M.glass, paint: photoPaint, xs: roomEdges(0), zs: roomEdges(1), lampsOn: lampsLit, lampColor: new THREE.Color(0xffe0b4),
+      inside: mode === 'walk', outside: outside.g || outside.group || outside, room: (P.rooms.find(r => r.rects.some(([a, b, c, d]) => walker.x > a && walker.x < c && walker.z > b && walker.z < d)) || {}).rects, windows: P.walls.filter(w => w.ext && w.axis === 'x' && w.t1 > 1).flatMap(w => (w.holes || []).filter(h => h.type !== 'door').map(h => [h.a, h.b, w.t2 + 0.02])), winY: [P.winSill, P.winTop],
+      lamps: lamps.filter(lampIsOn).map(l => ({ p: [l.x, l.y, l.z], size: l.size || 0.12, k: l.power / 2.2, col: l.col })), bounces: mode === 'walk' ? 7 : 5, tiles: small ? 3 : 2, tex: small ? 512 : 1024, key: lampsLit && lampAuto ? 0.2 : 0.3,
+      sky: { hor: skyU.hor.value, top: skyU.top.value, ground: new THREE.Color(0x8d8c84).multiplyScalar(0.5 * up), sky: 0.02 + 1.5 * up, glow: up * sunK * 0.8, sun: 11 * sunK, sunDir: dirTo(st.az, Math.max(st.el, 0.5), SUN.orient), sunCol: sun.color.clone() }
+    });
+    photoEnd = 0;
+  } catch (e) { console.error(e); photo = null; $('phMsg').textContent = 'Цей пристрій не потягнув «Фото»'; setTimeout(() => { if (!photo) closePhoto(); }, 4500); }
+  photoBusy = false;
+}
+function closePhoto() { if (photoBusy) return; if (photo) photo.stop(); photo = null; document.body.classList.remove('photo'); invalidate(true); }
+function photoFrame(t) {
+  if (photo.samples >= PH_MAX) { if (!photoEnd) { photo.show(PH_MAX); photoEnd = 1; $('phMsg').textContent = 'Готово'; $('phBar').style.width = '100%'; } return; }
+  photo.step();
+  if (photo.compiling) { $('phMsg').textContent = 'Готую світло, вперше до хвилини'; return; }
+  if (t - phShown > 250 && photo.show(PH_MAX)) { phShown = t; $('phMsg').textContent = `Проявляю ${Math.round(photo.samples / PH_MAX * 100)}%`; $('phBar').style.width = photo.samples / PH_MAX * 100 + '%'; }
+}
+$('bPhoto').onclick = takePhoto; $('phClose').onclick = closePhoto;
+cv.addEventListener('pointerdown', () => { if (photo) closePhoto(); }); cv.addEventListener('wheel', () => { if (photo) closePhoto(); }, { passive: true });
+addEventListener('keydown', e => { if (photo && (e.key === 'Escape' || /^(Arrow|Key[WASD])/.test(e.code))) closePhoto(); }); addEventListener('resize', () => { if (photo) closePhoto(); });
+// the still frame also gets soft shading in corners, under furniture and between things (ambient occlusion)
+let fine = null, fineBad = false;
+function drawFine() {
+  if (fineBad || !envOK) return false;
+  try {
+    if (!fine) {
+      const c = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 })); c.addPass(new RenderPass(scene, camera));
+      const ao = new GTAOPass(scene, camera, 4, 4), aoR = ao.render.bind(ao); ao.render = (...a) => { const v = [skyDome, aoFloor.m, aoCeil.m, glowG].map(o => [o, o.visible]); for (const [o] of v) o.visible = false; camera.layers.disable(2); try { aoR(...a); } finally { camera.layers.enable(2); for (const [o, w] of v) o.visible = w; } }; ao.blendIntensity = 0.85; ao.updateGtaoMaterial({ radius: 0.38, distanceExponent: 1.4, thickness: 0.6, scale: 1.15, samples: 24, distanceFallOff: 1, screenSpaceRadius: false }); ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+      c.addPass(ao); c.addPass(new OutputPass()); fine = c;
+    }
+    if (fine._pixelRatio !== curPR || fine._width !== innerWidth || fine._height !== innerHeight) { fine.setPixelRatio(curPR); fine.setSize(innerWidth, innerHeight); }
+    fine.render(); return true;
+  } catch (e) { console.warn(e); fineBad = true; renderer.setRenderTarget(null); return false; }
+}
 let frames = 0;
 function loop(t) {
   requestAnimationFrame(loop);
+  if (photo) { photoFrame(t); last = t; return; }
   const rawDt = t - last, dt = Math.min(0.05, rawDt / 1000); last = t;
   let moving = ptrs.size > 0 || !!joy;
   if (mode === 'walk') {
@@ -1819,12 +1984,12 @@ function loop(t) {
   if (moving) tune(rawDt); else streak = 0;
   updateCamera();
   if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
-  if (cmp) drawCompare(); else renderer.render(scene, camera); frames++;
-  drawLabels(); drawTags(!moving); drawTape(); drawMinimap();
+  if (cmp) drawCompare(); else if (!moving && t - lastActive >= 200 && !lite && mode !== 'plan' && drawFine()) ; else renderer.render(scene, camera); frames++;
+  drawLabels(); drawChips(); drawTags(!moving); drawTape(); drawMinimap();
 }
 let lastTouch = 0; cv.addEventListener('pointerdown', () => lastTouch = performance.now());
 const idle = t => t - lastTouch > 8000;
 setQuality(quality, true);
 requestAnimationFrame(loop);
 setInterval(() => store.set('yaw', orbit.yaw), 5000);
-window.__kv = { estimate, cmp: () => cmp, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
+window.__kv = { daylight, takePhoto, closePhoto, photo: () => photo, estimate, cmp: () => cmp, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };

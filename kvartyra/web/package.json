@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Бібліотеки «Квартири»: npm install, потім sh build.sh",
+  "dependencies": { "three": "0.170.0", "three-gpu-pathtracer": "0.0.23", "three-mesh-bvh": "0.7.8" }
+}

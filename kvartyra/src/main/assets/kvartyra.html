@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Квартира</title>
 <style>
-:root{
+:root{color-scheme:light;
   --fg:#1e2128; --dim:rgba(30,33,40,.6); --panel:rgba(255,255,255,.86); --line:rgba(0,0,0,.1); --accent:#c9733a; --on:rgba(201,115,58,.14);
   --f:"Golos Text","Roboto",system-ui,sans-serif;
 }
@@ -173,6 +173,41 @@ body.walking .side::-webkit-scrollbar{display:none}
 .qrow{display:flex;gap:6px}
 .qrow button{flex:1;border:1px solid var(--line);background:rgba(255,255,255,.5);border-radius:10px;padding:9px 6px;font:500 13px var(--f)}
 .qrow button.on{border-color:var(--accent);background:var(--on);font-weight:600}
+body.walking .title{display:none}
+#chips{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.chipbox{position:absolute;left:0;top:0;display:flex;gap:4px;padding:4px;border-radius:999px;background:rgba(255,255,255,.9);box-shadow:0 3px 14px rgba(0,0,0,.25);pointer-events:auto}
+.chipbox button,.tip .tl button{display:flex;align-items:center;gap:7px;width:auto;min-height:40px;padding:0 13px 0 9px;border:0;border-radius:999px;background:none;color:var(--fg);font:600 13px var(--f);white-space:nowrap}
+[data-lamp] i{width:18px;height:18px;border-radius:50%;background:#c9c7c0;box-shadow:inset 0 0 0 2px rgba(0,0,0,.15);flex:none}
+[data-lamp].on i{background:#ffd76a;box-shadow:0 0 0 3px rgba(255,205,80,.4)}.chipbox [data-lamp].on{background:#fff3cf}
+.chipbox button:focus-visible{outline:3px solid var(--fg)}
+.tip{width:210px}.tip .tl{display:grid;margin-top:6px}.tip .tl button{color:var(--fg)}.tip .tl [data-lamp].on{background:#fff3cf}
+#jysk a{color:#8f4519;text-underline-offset:2px}#jysk small{display:block;color:var(--dim);font-size:12.5px}#jysk .row{gap:12px;align-items:baseline}#jysk b{white-space:nowrap}
+#styles .row2{display:flex;flex-wrap:wrap;gap:5px}#styles .mini{border:1px solid var(--line);background:rgba(255,255,255,.5);border-radius:10px;min-height:38px;padding:0 11px;font:500 13px var(--f)}#styles .mini.on{border-color:var(--accent);background:var(--on)}
+#legend{pointer-events:auto;width:min(330px,calc(100vw - 110px));max-height:calc(100dvh - 190px);overflow-y:auto;touch-action:pan-y;font-size:13px}
+#legend h3{margin:2px 0 0;font:700 15px var(--f)}#legend h4{margin:8px 0 0;font:600 13px var(--f);color:#a85522}
+#legend p{display:flex;gap:8px;margin:0;line-height:1.35}#legend p>b{flex:none;min-width:22px;height:20px;border-radius:10px;background:#1f7a52;color:#fff;font:600 12px/20px var(--f);text-align:center}#legend small{display:block;color:var(--dim);font-size:12.5px}#legend .nb{margin:10px 0 8px;color:var(--dim)}
+.tag.elec.new{background:#1f7a52;color:#fff}.tag.elec.new b{color:#fff}body:not(.walking) .tag.elec.new span{display:none}
+body.elec #bPhoto{display:none}
+#bPhoto{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:8px;min-height:48px;padding:0 22px 0 18px;border-radius:999px;background:#a85522;border-color:transparent;color:#fff;font:600 16px var(--f)}
+#bPhoto svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:1.8;stroke-linejoin:round}
+#bPhoto:focus-visible,#phClose:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+body.painting #bPhoto,body.taping #bPhoto,body.photo #bPhoto{display:none}
+.phbar{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:14px;padding:6px 6px 6px 18px;border-radius:999px;max-width:calc(100vw - 24px);width:max-content;font-size:14px}
+.phbar i{width:80px;height:5px;border-radius:3px;background:rgba(0,0,0,.12);overflow:hidden;flex:none}.phbar i b{display:block;height:100%;width:0;background:var(--accent)}
+.phbar button{border:0;border-radius:999px;min-height:40px;padding:0 18px;background:var(--fg);color:#fff;font:600 14px var(--f);flex:none}
+body.photo .phbar{display:flex}
+body.photo :is(.top,.side,.title,.where,.joy,.minimap,.legend,#labels,#tags){display:none!important}
+@media(max-width:760px){
+.title{display:none}
+.top button{padding:9px 13px;font-size:13px}
+.side{padding:4px;gap:2px;right:8px;max-height:calc(100dvh - 150px);overflow-y:auto;scrollbar-width:none;touch-action:pan-y}
+.b{min-width:58px;padding:6px 4px;font-size:10.5px}
+.styles{right:80px;width:min(300px,calc(100vw - 92px));max-height:calc(100dvh - 150px)}
+.minimap{width:130px;height:116px}
+.joy{left:18px;bottom:18px;width:112px;height:112px}
+.paintbar{width:calc(100vw - 16px)}
+.paintbar .prow{flex-wrap:wrap}.paintbar .ptabs{max-width:100%;overflow-x:auto;touch-action:pan-x}
+}
 </style>
 </head>
 <body>
@@ -197,8 +232,11 @@ body.walking .side::-webkit-scrollbar{display:none}
   <button class="b" id="bPaint"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="13" height="6" rx="1.5"/><path d="M17 6h3v5h-8v3"/><rect x="10.5" y="14" width="3" height="7" rx="1"/></svg>Фарба</button>
   <button class="b" id="bMore"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg>Більше</button>
 </div>
+<button id="bPhoto" class="glass"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.6"/></svg>Фото</button>
+<div class="phbar glass" id="phbar"><span id="phMsg"></span><i><b id="phBar"></b></i><button id="phClose">Назад</button></div>
 <div class="joy" id="joy" hidden><i id="knob"></i></div>
 <canvas class="minimap glass" id="minimap" hidden></canvas>
+<div id="chips"></div>
 <div class="tip glass" id="tip" hidden></div>
 <div class="tapebar glass" id="tapebar" hidden><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><circle cx="9" cy="12" r="2.2"/><path d="M15 15h6v3h-6"/></svg><span class="ptabs tk"><button data-tk="line">Відстань</button><button data-tk="area">Площа</button></span><span id="tapeMsg"></span><button id="tapeClose" hidden>Замкнути</button><button id="tapeUndo">Назад</button><button id="tapeClear">Стерти все</button><button id="tapeDone" class="dk">Готово</button></div>
 <div id="cmp" hidden><div class="cl"><div class="ch" id="cmpH"><svg viewBox="0 0 24 24"><path d="M9 6l-5 6 5 6M15 6l5 6-5 6"/></svg></div></div><span class="ct l" id="cmpL"></span><span class="ct r" id="cmpR"></span></div>
@@ -219,6 +257,9 @@ body.walking .side::-webkit-scrollbar{display:none}
   <div class="scroll">
     <h2>Кімнати</h2>
     <div id="facts"></div>
+    <h2>Меблі JYSK</h2>
+    <div id="jysk"></div>
+    <div class="note">Розміри й звичайні ціни з jysk.ua на 24.12.2026, зі знижками виходить дешевше. У моделі прості форми в цих розмірах, а не точні копії виробів. Кухня, шафа й гардеробна сюди не входять.</div>
     <h2>Якість картинки</h2>
     <div class="qrow"><button data-q="auto">Авто</button><button data-q="lite">Легка</button><button data-q="high">Найкраща</button></div>
     <div class="note" id="qNote"></div>
@@ -228,15 +269,18 @@ body.walking .side::-webkit-scrollbar{display:none}
     <div class="note">Розміри — за планом із розмірами (ширини кімнат, глибини), дрібниці — з фото, тож точність деталей приблизно ±5 см.</div>
     <h2>Як дивитись</h2>
     <div class="how">
-      <p><b>Будиночок:</b> веди пальцем — квартира обертається; двома пальцями — наблизити й посунути. Торкнись кімнати — можна зайти в неї.</p>
-      <p><b>Прогулянка:</b> торкнись підлоги — підеш туди сам; торкнись мапки в куті — опинишся в тій точці. Круг ліворуч — іти, пальцем по екрану — роззиратися. Крізь стіни й зачинені двері не пройдеш, а на балкон — можна.</p>
+      <p><b>Будиночок:</b> тягни мишкою чи пальцем — квартира обертається; коліщатко або два пальці — наблизити. Торкнись кімнати — можна зайти в неї.</p>
+      <p><b>Прогулянка:</b> торкнись підлоги — підеш туди сам; торкнись мапки в куті — опинишся в тій точці. Стрілки, WASD або круг ліворуч — іти, тягнути мишкою чи пальцем — роззиратися. Крізь стіни й зачинені двері не пройдеш, а на балкон — можна.</p>
+      <p><b>Фото:</b> рахує світло променями для виду, що зараз на екрані: м'які тіні, відбите світло, справжні матеріали. Спершу картинка зерниста, потім чистішає. Торкнись екрана, щоб повернутися. Потрібна більш-менш потужна відеокарта; візерунок шпалер на фото не видно.</p>
+      <p><b>Світло:</b> у «Прогулянці» підійди до вимикача або лампи, з'являться кнопки, кожна вмикає своє світло, вдень теж. У «Будиночку» торкнись кімнати, там ті самі кнопки.</p>
+      <p><b>Сезонний декор:</b> кнопка з будиночком. Взимку це ялинка в куті біля вікна, навесні тюльпани, влітку вентилятор і стільці на балконі, восени гарбузи.</p>
       <p><b>Рулетка:</b> торкніться двох точок — на стіні, підлозі, підвіконні чи меблях — і побачите відстань у сантиметрах. Якщо майже вздовж стіни чи прямовисно, рулетка сама вирівнюється. Для косих вимірів видно ще окремо по горизонталі (↔) і висоті (↕). Виміри зберігаються; «Назад» прибирає останній.</p>
       <p><b>Фарба:</b> оберіть колір стін (вкладка «Стіни») або підлогу (вкладка «Підлога») і торкніться будь-якого місця в кімнаті — стіни чи підлога цієї кімнати зміняться. Можна й кнопками з назвами кімнат унизу. «Як у стилі» повертає як було, «Скинути все» — усе одразу. Фарба тримається при зміні інтер'єру й зберігається окремо для кожного планування.</p>
       <p><b>Розміри:</b> показує ширину й довжину кожної кімнати, висоту стелі, розміри вікон і дверей — помаранчевими позначками.</p>
-      <p><b>Електрика:</b> прибирає всі меблі й показує кожну розетку, вимикач, щиток і виводи з підписом висоти від підлоги.</p>
+      <p><b>Електрика:</b> прибирає меблі й показує точки забудовника та мої пропозиції під цю розстановку: номер на моделі відповідає рядку списку, де написано висоту й для чого вона.</p>
       <p><b>Двері й вікна:</b> торкнись дверей — відчиняться чи зачиняться; вікно поділене на широку глуху частину й вужчу з перемичкою посередині — торкнись верхньої шибки вужчої частини, і вона відкинеться на провітрювання (вікна відчиняються лише так). Балконні двері панорамні, скляні й відчиняються повністю. Вхідні двері спочатку зачинені.</p>
       <p><b>План:</b> вигляд згори, як на папері.</p>
-      <p><b>Якість картинки:</b> «Авто» сама підлаштовується під планшет — у русі малюнок трохи простіший, а щойно зупинишся, стає чітким; коли нічого не рухається, планшет відпочиває. «Легка» — якщо планшет гріється чи пригальмовує, «Найкраща» — якщо він потужний.</p>
+      <p><b>Якість картинки:</b> «Авто» сама підлаштовується під пристрій — у русі малюнок трохи простіший, а щойно зупинишся, стає чітким; коли нічого не рухається, пристрій відпочиває. «Легка» — якщо він гріється чи пригальмовує, «Найкраща» — якщо він потужний.</p>
       <p><b>Сонце:</b> справжнє сонце над Львовом у будь-який день і час, з урахуванням того, куди дивляться вікна, і будинку навпроти. Показує, коли пряме сонце потрапляє у вікна.</p>
       <p><b>Планування</b> (там само, кнопка з будиночком): «Як у забудовника» або «З гардеробною» — гардеробна в передпокої біля кухні з коридорчиком 114 см до кухні-вітальні.</p>
       <p><b>Інтер'єр</b> (кнопка з будиночком): «Як є», «Ремонт» і чотири варіанти на смак Claude — скандинавський, Japandi, лофт і львівська класика, з меблями.</p>
