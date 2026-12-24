@@ -11,7 +11,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { bakeDaylight, useDaylight, dayU, bakeLamps, LAMP_REACH } from './daylight.js';
+import { bakeDaylight, useDaylight, dayU, bakeLamps, LAMP_REACH, stripU } from './daylight.js';
 import { buildSeason, SEASONS, seasonFor } from './seasons.js';
 import { JYSK } from './jysk.js';
 import { outdoorGlow } from './sun.js';
@@ -740,10 +740,11 @@ const ARRANGES = [
 let raw = look === 'raw', interiorG = null, lampsLit = false, seasonG = null, seasonNow = 'none', seasonPick = Q.get('season') || store.get('season', 'auto'), lampKey = '', lightReady = false, lampAuto = false, seasonT = 0;
 { const s = SEASONS.find(q => q[0] === seasonPick); if (s && s[2] && !Q.get('date')) { SUN.m = s[2][0]; SUN.d = s[2][1]; SUN.live = false; } } // a season picked last time comes back with its date
 let lampSt = Q.get('lamps') ? Object.fromEntries(Q.get('lamps').split(',').map(k => [k, true])) : store.get('lampSt', {}) || {};
-const lampIsOn = l => lampSt[l.id] != null ? !!lampSt[l.id] : l.ceil && lampAuto;
+const lampIsOn = l => lampSt[l.id] != null ? !!lampSt[l.id] : (l.ceil || l.auto) && lampAuto;
 function applyLamps() {
   lampsLit = false;
   for (const l of lamps) { const on = lampIsOn(l); if (on) lampsLit = true; l.l.visible = on; l.l.intensity = on ? l.power : 0; if (l.bm) l.bm.color.set(on ? (l.lit || 0xfff2d6) : (l.dark || 0xb9b8b4)); if (l.bm) l.bm.userData.lit = on; if (l.glow) l.glow.visible = on; }
+  { const s = lamps.find(l => l.id === 'led'); stripU.value.w = s && lampIsOn(s) && !elecMode ? 1.05 : 0; if (s) { const c = s.l.color; stripU.value.x = c.r; stripU.value.y = c.g; stripU.value.z = c.b; } }
   chipsState(); invalidate(true);
 }
 function lampToggle(ids) { const on = ids.some(id => { const l = lamps.find(q => q.id === id); return l && lampIsOn(l); }); for (const id of ids) lampSt[id] = !on; store.set('lampSt', lampSt); applyLamps(); }
@@ -794,7 +795,7 @@ function applyFinish() {
     for (const q of sp) { const l = new THREE.PointLight(0xffd29a, 0, 6, 1.6); l.position.set(q.x, q.y, q.z); house.add(l); lamps.push(Object.assign({ l }, q)); }
   }
   const key = lamps.map(l => l.id + l.x.toFixed(2) + l.z.toFixed(2)).join(); if (key !== lampKey) { lampKey = key; bakeLamps(P, fullWalls, lamps); }
-  lamps.forEach((l, i) => { l.l.distance = LAMP_REACH + i * 0.01; l.l.color.set(l.col || (styled ? S.lamp : 0xffd29a)); if (!l.col) l.l.color.lerp(new THREE.Color(0xffffff), ['bath', 'wc', 'kitchen', 'closet'].includes(l.id) ? 0.8 : 0.5); });
+  lamps.forEach((l, i) => { l.l.distance = LAMP_REACH + i * 0.01; l.l.color.set(l.col || (styled ? S.lamp : 0xffd29a)); if (!l.col) l.l.color.lerp(new THREE.Color(0xffffff), ['bath', 'wc', 'kitchen', 'closet', 'led'].includes(l.id) ? 0.8 : 0.5); });
   chipsBuild(); if (lightReady) applyLamps();
   $('vFinish').textContent = S.short; $('bFinish').classList.toggle('on', look !== 'raw');
   applyWalls();
@@ -1146,7 +1147,9 @@ function drawTags(final) {
 }
 
 /* ================= light buttons: next to every switch, and next to every small lamp ================= */
-let chips = [], jyTags = [];
+let chips = [], jyTags = [], tagsOn = store.get('tags', true) !== false; // price tags of the JYSK version: own button in the menu
+function tagsShow() { $('bTags').classList.toggle('on', tagsOn); $('bTags').setAttribute('aria-pressed', tagsOn); }
+tagsShow(); $('bTags').addEventListener('click', () => { tagsOn = !tagsOn; store.set('tags', tagsOn); tagsShow(); chipsBuild(); chipsState(); invalidate(); });
 function chipsBuild() {
   const box = $('chips'); box.innerHTML = ''; chips = []; const seen = new Set();
   const make = (pos, keys, far) => {
@@ -1155,16 +1158,16 @@ function chipsBuild() {
     for (const l of ls) { const b = document.createElement('button'); b.type = 'button'; b.dataset.lamp = l.id; b.innerHTML = '<i></i>'; b.append(l.name); b.onclick = () => lampToggle([l.id]); el.append(b); }
     box.append(el); chips.push({ el, pos, far, hid: false });
   };
-  jyTags = []; if (look === 'jysk') for (const j of JYSK) { const a = document.createElement('a'); a.className = 'jt'; a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.style.display = 'none'; const b = document.createElement('b'); b.textContent = j.price.toLocaleString('uk-UA') + ' грн'; a.append(j.name.split(',')[0].replace(' з дверцятами', '').replace(' з підтримкою попереку', ''), b); box.append(a); jyTags.push({ el: a, pos: new THREE.Vector3(...j.at) }); }
+  jyTags = []; $('bTags').hidden = look !== 'jysk'; if (look === 'jysk' && tagsOn) for (const j of JYSK) { const a = document.createElement('a'); a.className = 'jt'; a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.style.display = 'none'; const b = document.createElement('b'); b.textContent = j.price.toLocaleString('uk-UA') + ' грн'; a.append(j.name.split(',')[0].replace(' з дверцятами', '').replace(' з підтримкою попереку', ''), b); box.append(a); jyTags.push({ el: a, pos: new THREE.Vector3(...j.at) }); }
   for (const s of SWITCHES) { const [nx, nz] = NORM[s.f]; make(new THREE.Vector3(s.x + nx * 0.06, s.y + 0.16, s.z + nz * 0.06), s.keys, 3.4); }
-  for (const l of lamps) if (!l.ceil) make(new THREE.Vector3(l.x, l.y + (l.up || 0.22), l.z), [l.id], 2.9);
+  for (const l of lamps) if (!l.ceil) make(l.chip ? new THREE.Vector3(...l.chip) : new THREE.Vector3(l.x, l.y + (l.up || 0.22), l.z), [l.id], 2.9);
 }
 function chipsState() { document.querySelectorAll('[data-lamp]').forEach(b => { const l = lamps.find(q => q.id === b.dataset.lamp), on = !!l && lampIsOn(l); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 const chipRay = new THREE.Raycaster();
 function drawChips() {
   const show = mode === 'walk' && !tapeOn && !paintOn && !photo && !elecMode;
   if (show && !wallMeshes) { wallMeshes = []; wallsG.traverse(o => { if (o.isMesh && o.material !== M.glass) wallMeshes.push(o); }); }
-  const taken = []; document.body.classList.toggle('jy', look === 'jysk' && mode === 'doll');
+  const taken = []; document.body.classList.toggle('jy', look === 'jysk' && tagsOn && mode === 'doll');
   for (const c of jyTags) { // JYSK names and prices: in the walk for what is in sight, in the doll-house for everything
     let ok = !tapeOn && !paintOn && !photo && !elecMode && mode !== 'plan'; const d = c.pos.distanceTo(camera.position); if (mode === 'walk') ok = ok && d < 5;
     if (ok) { v3.copy(c.pos).project(camera); ok = v3.z < 1 && Math.abs(v3.x) < 0.93 && Math.abs(v3.y) < 0.9; }
@@ -1937,7 +1940,7 @@ async function takePhoto() {
     photo = await startPhoto(renderer, {
       scene, camera, glass: M.glass, paint: photoPaint, xs: roomEdges(0), zs: roomEdges(1), lampsOn: lampsLit, lampColor: new THREE.Color(0xffe0b4),
       inside: mode === 'walk', outside: outside.g || outside.group || outside, room: (P.rooms.find(r => r.rects.some(([a, b, c, d]) => walker.x > a && walker.x < c && walker.z > b && walker.z < d)) || {}).rects, windows: P.walls.filter(w => w.ext && w.axis === 'x' && w.t1 > 1).flatMap(w => (w.holes || []).filter(h => h.type !== 'door').map(h => [h.a, h.b, w.t2 + 0.02])), winY: [P.winSill, P.winTop],
-      lamps: lamps.filter(lampIsOn).map(l => ({ p: [l.x, l.y, l.z], size: l.size || 0.12, k: l.power / 2.2, col: l.col })), bounces: mode === 'walk' ? 7 : 5, tiles: small ? 3 : 2, tex: small ? 512 : 1024, key: lampsLit && lampAuto ? 0.2 : 0.3,
+      lamps: lamps.filter(lampIsOn).map(l => ({ p: [l.x, l.y, l.z], size: l.size || 0.12, k: l.power / 2.2, col: l.col, line: l.line })), bounces: mode === 'walk' ? 7 : 5, tiles: small ? 3 : 2, tex: small ? 512 : 1024, key: lampsLit && lampAuto ? 0.2 : 0.3,
       sky: { hor: skyU.hor.value, top: skyU.top.value, ground: new THREE.Color(0x8d8c84).multiplyScalar(0.5 * up), sky: 0.02 + 1.5 * up, glow: up * sunK * 0.8, sun: 11 * sunK, sunDir: dirTo(st.az, Math.max(st.el, 0.5), SUN.orient), sunCol: sun.color.clone() }
     });
     photoEnd = 0;

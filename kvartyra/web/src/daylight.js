@@ -57,6 +57,21 @@ export function bakeLamps(P, walls, list) {
   });
   if (lampU.map.value) lampU.map.value.dispose(); const t = new THREE.DataArrayTexture(data, nx, nz, list.length); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; lampU.map.value = t;
 }
+/** The LED strip under the wall cupboards: a true line of light, summed along its two runs for every point near the worktop. */
+export const STRIP = [[0.05, 2.38], [3.22, 4.0]], STRIP_Y = 1.432, STRIP_Z = 0.3;
+export const stripU = { value: new THREE.Vector4(1, 1, 1, 0) };
+const STRIP_GLSL = `
+#if defined(RE_IndirectDiffuse)
+  if (uStrip.w > 0.0) { mat3 kvR = transpose(mat3(viewMatrix)); vec3 kvP = cameraPosition - kvR * vViewPosition, kvN = normalize(kvR * normal);
+    if (kvP.z > -0.02 && kvP.z < 2.6 && kvP.x > -0.02 && kvP.x < 4.06 && kvP.y < ${STRIP_Y.toFixed(3)}) { float kvS = 0.0;
+      for (int i = 0; i < 10; i++) { float len = i < 7 ? ${((STRIP[0][1] - STRIP[0][0]) / 7).toFixed(4)} : ${((STRIP[1][1] - STRIP[1][0]) / 3).toFixed(4)}; float x = i < 7 ? ${STRIP[0][0].toFixed(3)} + (float(i) + 0.5) * len : ${STRIP[1][0].toFixed(3)} + (float(i - 7) + 0.5) * len;
+        // each piece is integrated exactly along x, so there are no spots of light between the samples
+        vec3 d = vec3(x, ${STRIP_Y.toFixed(3)}, ${STRIP_Z.toFixed(3)}) - kvP; d.x -= clamp(d.x, -len * 0.5, len * 0.5) * 0.5; float r2 = dot(d.yz, d.yz) + 0.0009, a = (x - kvP.x - len * 0.5), b = a + len;
+        float w = (b / sqrt(b * b + r2) - a / sqrt(a * a + r2)) / r2; vec3 u = d / sqrt(dot(d, d) + 0.0009);
+        kvS += w * max(dot(kvN, u), 0.0) * max(u.y, 0.0) * sqrt(r2) * 0.8; }
+      irradiance += uStrip.rgb * uStrip.w * min(kvS, 6.0); } }
+#endif
+`;
 export const LAMP_REACH = 6; // a lamp's number travels to the shader in its reach: 6,00 6,01 6,02 …
 const BEGIN = `vec3 kvInd = vec3(0.0); { mat3 kvR = transpose(mat3(viewMatrix)); vec3 kvP = cameraPosition - kvR * vViewPosition + kvR * nonPerturbedNormal * 0.13; kvLQ = vec3((kvP.xz - uDayBox.xy) * uDayBox.zw, kvP.y); }
 ` + THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );', 'getPointLightInfo( pointLight, geometryPosition, directLight ); { vec4 kvL = kvLamp( pointLight.distance ); kvInd += pointLight.color * kvL.g; directLight.color *= kvL.r; }');
@@ -77,12 +92,13 @@ const GLSL = `{ mat3 kvR = transpose(mat3(viewMatrix)); vec3 kvP = cameraPositio
 #if defined(RE_IndirectDiffuse)
   irradiance += kvInd * 0.32;
 #endif
+${STRIP_GLSL}
 #include <lights_fragment_end>`;
 /** Adds the daylight picture to every lit material under `root` (once per material, on top of what it already does). */
 export function useDaylight(root) {
   root.traverse(o => { const m = o.material; if (!m || !m.isMeshStandardMaterial || m.userData.day) return;
     m.userData.day = true; const prev = m.onBeforeCompile, own = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : prev.toString();
-    m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.uniforms.uDay = dayU.map; sh.uniforms.uDayBox = dayU.box; sh.uniforms.uDayK = dayU.k; sh.uniforms.uLamps = lampU.map;
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDay;\nuniform vec4 uDayBox;\nuniform float uDayK;\nuniform highp sampler2DArray uLamps;\nvec3 kvLQ;\nvec4 kvLamp(float reach) { if (kvLQ.x < 0.0 || kvLQ.x > 1.0 || kvLQ.y < 0.0 || kvLQ.y > 1.0) return vec4(0.0); return texture(uLamps, vec3(kvLQ.xy, floor((reach - 6.0) * 100.0 + 0.5))); }').replace('#include <lights_fragment_begin>', BEGIN).replace('#include <lights_fragment_end>', GLSL); };
+    m.onBeforeCompile = (sh, r) => { prev.call(m, sh, r); sh.uniforms.uDay = dayU.map; sh.uniforms.uDayBox = dayU.box; sh.uniforms.uDayK = dayU.k; sh.uniforms.uLamps = lampU.map; sh.uniforms.uStrip = stripU;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDay;\nuniform vec4 uDayBox;\nuniform float uDayK;\nuniform vec4 uStrip;\nuniform highp sampler2DArray uLamps;\nvec3 kvLQ;\nvec4 kvLamp(float reach) { if (kvLQ.x < 0.0 || kvLQ.x > 1.0 || kvLQ.y < 0.0 || kvLQ.y > 1.0) return vec4(0.0); return texture(uLamps, vec3(kvLQ.xy, floor((reach - 6.0) * 100.0 + 0.5))); }').replace('#include <lights_fragment_begin>', BEGIN).replace('#include <lights_fragment_end>', GLSL); };
     m.customProgramCacheKey = () => 'day:' + own; m.needsUpdate = true; });
 }

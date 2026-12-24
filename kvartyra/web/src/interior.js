@@ -2,6 +2,7 @@
 // Coordinates are metres in the plan's frame (see plan.js). Each style recolours the same layout and adds its own touches.
 import * as THREE from 'three';
 import { rbox, radiusFor } from './detail.js';
+import { STRIP, STRIP_Y, STRIP_Z } from './daylight.js';
 import { tileMat, surface, pillowGeo, coverGeo, leafGeo, triUV } from './surfaces.js';
 
 export const STYLES = [
@@ -438,9 +439,13 @@ export function buildInterior(S, P, solids, hooks = {}) {
   curtain(7.6, D - 0.26, 0.34); curtain(9.9, D - 0.26, 0.42); rod(7.4, 10.18);
   // tiled splash-back between the worktop and the upper cabinets
   box(0, 0.001, KX, 0.012, 0.9, 1.45, mat(S.id === 'loft' ? 0x3a3c40 : S.id === 'lviv' ? 0xe9e4d6 : 0xf3f1ec, 0.18));
+  { // LED strip in an aluminium profile with a frosted cover, along the front of the wall cupboards; it stops at the hood
+    const al = mat(0xc2c7cc, 0.35, 0.8), glow = spot('led', 'Підсвітка стільниці', 1.95, 0.98, 1.25, 0.5, { chip: [1.95, 1.2, 0.42], size: 0.1, auto: true, line: STRIP.map(([a, b]) => [a, b, STRIP_Y - 0.004, STRIP_Z]), lit: 0xfffaf0 });
+    for (const [a, b] of STRIP) { box(a, STRIP_Z - 0.011, b, STRIP_Z + 0.011, STRIP_Y + 0.004, 1.4505, al); const q = box(a + 0.003, STRIP_Z - 0.0085, b - 0.003, STRIP_Z + 0.0085, STRIP_Y - 0.002, STRIP_Y + 0.005, glow); q.castShadow = false; }
+  }
   // посуд на стільниці: дошка, чайник, миска з фруктами
   const brd = box(3.22, 0.14, 3.68, 0.46, 0.905, 0.925, mat(0x8a6a48, 0.7)); brd.rotation.y = 0.12;
-  cyl(1.55, 0.3, 0.1, 0.12, 0.9, 1.08, mat(S.id === 'loft' ? 0x2b2d30 : 0xd8d2c6, 0.35, 0.4)); ball(1.55, 1.1, 0.3, 0.04, metal);
+  cyl(3.85, 0.27, 0.1, 0.12, 0.9, 1.08, mat(S.id === 'loft' ? 0x2b2d30 : 0xd8d2c6, 0.35, 0.4)); ball(3.85, 1.1, 0.27, 0.04, metal);
   cyl(2.2, 0.3, 0.16, 0.1, 0.9, 0.99, mat(S.counter, 0.5));
   for (const [fx, fz] of [[2.13, 0.26], [2.27, 0.31], [2.2, 0.37]]) ball(fx, 1.0, fz, 0.05, mat(0xd98f3c, 0.6));
   // pictures: an abstract print for each room in the colours of the style

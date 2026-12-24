@@ -86,7 +86,8 @@ export function photoScene(o) {
     for (const c of q.children) visit(c);
   };
   o.scene.updateMatrixWorld(true); visit(o.scene);
-  for (const q of o.lamps) { const [x, y, z] = q.p, big = q.size > 0.3; lamp(q.col ? new THREE.Color(q.col) : o.lampColor, 17 * q.k * (0.34 / q.size) ** 2 * (big ? 1 : 0.6), q.size, q.size, [x, y - (big ? 0 : 0.06), z], [x, y - 1, z]); }
+  for (const q of o.lamps) { if (q.line) { for (const [a, b, y, z] of q.line) { const R = new THREE.RectAreaLight(new THREE.Color(0xfff1de), 34, b - a, 0.015); R.position.set((a + b) / 2, y - 0.004, z); R.rotation.x = -Math.PI / 2; out.add(R); } continue; }
+    const [x, y, z] = q.p, big = q.size > 0.3; lamp(q.col ? new THREE.Color(q.col) : o.lampColor, 17 * q.k * (0.34 / q.size) ** 2 * (big ? 1 : 0.6), q.size, q.size, [x, y - (big ? 0 : 0.06), z], [x, y - 1, z]); }
   out.background = skyMap(Object.assign({}, o.sky, { sun: 0 }));
   if (o.inside) { // the sky seen by each window becomes a soft light in its opening: far less grain than searching for the window at random
     const c = o.sky.hor.clone().lerp(o.sky.top, 0.2).lerp(FALLBACK, 0.72); c.b *= 0.96; // white balance set for indoors, like a camera would
