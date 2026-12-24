@@ -58,6 +58,7 @@ export function photoScene(o) {
     const key = m.uuid + (painted ? 'p' : '') + (far ? 'o' : ''); if (mats.has(key)) return mats.get(key);
     let r = null;
     if (m === o.glass || (m.transparent && m.opacity < 0.5) || m.isShaderMaterial || m.isSpriteMaterial || m.colorWrite === false) r = null;
+    else if (m.userData.mirror) r = new THREE.MeshPhysicalMaterial({ color: 0xe8ecee, metalness: 1, roughness: 0.02 });
     else if (m.isMeshBasicMaterial) r = m.transparent ? null : new THREE.MeshStandardMaterial({ color: 0x000000, emissive: m.color.clone(), emissiveIntensity: m.userData.lit ? 5 : 0.25, roughness: 1 });
     else {
       r = new THREE.MeshPhysicalMaterial({ color: painted ? 0xffffff : m.color.clone(), roughness: Math.max(0.04, m.roughness), metalness: m.metalness, map: m.map, normalMap: m.normalMap, vertexColors: !!painted });

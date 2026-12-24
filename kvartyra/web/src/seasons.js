@@ -41,15 +41,15 @@ export function buildSeason(id, { S, P, LAY, spots, solids }) {
     for (let i = 0; i < 90; i++) { const a = i / 90 * Math.PI * 2, r = 0.155 + (rnd() - 0.5) * 0.035; add(leafGeo(0.085, 0.02, 0.4), green[i % 3], 6.72 + Math.cos(a) * r, 1.55 + Math.sin(a) * r, -0.075 + rnd() * 0.03, rnd() * 0.8 - 0.4, 0, a + 1.1 + rnd() * 0.9); }
     for (let i = 0; i < 9; i++) { const a = i * 0.7; ball(6.72 + Math.cos(a) * 0.155, 1.55 + Math.sin(a) * 0.155, -0.05, 0.014, glass[i % 2], 14); }
     if (table) { const [x, y, z] = table; for (const [dx, h] of [[-0.05, 0.16], [0.05, 0.11], [0.14, 0.2]]) { cyl(x + dx, z, 0.024, 0.024, y, y + h, mat(0xf1ebdd, 0.6)); cyl(x + dx, z, 0.034, 0.036, y - 0.001, y + 0.01, glass[1]); } for (let i = 0; i < 26; i++) add(leafGeo(0.1, 0.02, 0.3), green[i % 3], x + 0.04 + (rnd() - 0.5) * 0.3, y + 0.012, z + (rnd() - 0.5) * 0.08, 0, rnd() * 6.3, 0.15); }
-    for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) if (lay === 0) add(geo, cloth(0x9c2f31), 0.42, 0.7, 5.62, 0.05, 0, -1.15);
+    for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) if (lay === 0) add(geo, cloth(0x9c2f31), 3.63, 0.7, 5.28, 0.05, 0, 1.15);
   }
   if (id === 'spring') {
     const tul = [0xd9556b, 0xf0c24a, 0xf3ece4, 0xb77bc0], lf = mat(0x6f9b5a, 0.6); lf.side = THREE.DoubleSide;
     const bunch = (x, y, z, n) => { vase(x, y, z, 0xdfe6e4); for (let i = 0; i < n; i++) { const a = i * 2.4, r = 0.02 + (i % 5) * 0.014, h = 0.34 + rnd() * 0.08, X = x + Math.cos(a) * r * 2.2, Z = z + Math.sin(a) * r * 2.2; cyl(X, Z, 0.0028, 0.0028, y + 0.12, y + h, lf, 8); const b = ball(X, y + h + 0.018, Z, 0.02, mat(tul[i % 4], 0.55), 18); b.scale.set(0.85, 1.4, 0.85); if (i % 2) add(leafGeo(0.22, 0.03, 0.7), lf, X, y + 0.15, Z, 0, a, 1.0); } };
-    if (table) bunch(table[0] + 0.02, table[1], table[2], 15); bunch(3.84, 0.501, lay === 0 ? 4.75 : 4.7, 9);
+    if (table) bunch(table[0] + 0.02, table[1], table[2], 15); lay === 0 ? bunch(0.21, 0.501, 6.15, 9) : bunch(3.84, 0.501, 4.7, 9);
     // seedlings on the balcony
     for (const [x, c] of [[8.1, 0xd9556b], [8.5, 0xf0c24a], [8.9, 0xf3ece4]]) { add(rbox(0.34, 0.16, 0.16, 0.012), mat(0xb5714d, 0.85), x, 0.09, D + 1.03); for (let i = 0; i < 16; i++) { const X = x + (rnd() - 0.5) * 0.28, Z = D + 1.03 + (rnd() - 0.5) * 0.1, h = 0.25 + rnd() * 0.1; add(leafGeo(0.12, 0.025, 0.6), lf, X, 0.16, Z, 0, rnd() * 6.3, 1.1); if (i % 2) ball(X, h + 0.04, Z, 0.02, mat(c, 0.6), 12); } }
-    if (lay === 0) for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) add(geo, cloth(0x9fbf9a), 0.42, 0.7, 5.62, 0.05, 0, -1.15);
+    if (lay === 0) for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) add(geo, cloth(0x9fbf9a), 3.63, 0.7, 5.28, 0.05, 0, 1.15);
   }
   if (id === 'summer') {
     // fan by the window, lemons on the table, two folding chairs and herbs on the balcony
@@ -59,7 +59,7 @@ export function buildSeason(id, { S, P, LAY, spots, solids }) {
     if (table) { const [x, y, z] = table; cyl(x, z, 0.13, 0.07, y, y + 0.07, mat(0x6f94a6, 0.3), 40); for (let i = 0; i < 8; i++) { const a = i * 2.4, b = ball(x + Math.cos(a) * 0.055 * (i % 3), y + 0.075 + (i > 5 ? 0.04 : 0), z + Math.sin(a) * 0.055 * (i % 3), 0.032, mat(0xf0cf3f, 0.5), 18); b.scale.x = 1.25; } }
     for (const [x, ry] of [[8.35, 0.25], [9.3, -0.25]]) { const c = new THREE.Group(); c.position.set(x, 0, D + 0.68); c.rotation.y = ry; g.add(c); const p2 = (w, h, d, X, Y, Z, rx = 0) => { const b = new THREE.Mesh(rbox(w, h, d, 0.004), mat(0xa8794f, 0.6)); b.position.set(X, Y, Z); b.rotation.x = rx; b.castShadow = b.receiveShadow = true; c.add(b); }; for (let i = 0; i < 5; i++) p2(0.38, 0.014, 0.055, 0, 0.44, -0.14 + i * 0.066); for (let i = 0; i < 3; i++) p2(0.38, 0.055, 0.012, 0, 0.62 + i * 0.09, -0.2 - i * 0.012, -0.12); for (const s of [-0.18, 0.18]) { p2(0.018, 0.92, 0.03, s, 0.44, -0.08, -0.32); p2(0.018, 0.52, 0.03, s, 0.22, 0.02, 0.5); } }
     const lf = mat(0x5f8f4e, 0.6); lf.side = THREE.DoubleSide; for (const x of [8.0, 8.85, 9.75]) { cyl(x, D + 1.08, 0.075, 0.055, 0, 0.14, mat(0xb5714d, 0.85)); for (let i = 0; i < 26; i++) add(leafGeo(0.09, 0.035, 0.5), lf, x + (rnd() - 0.5) * 0.05, 0.13 + rnd() * 0.12, D + 1.08 + (rnd() - 0.5) * 0.05, 0, rnd() * 6.3, 0.3 + rnd()); }
-    if (lay === 0) for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) add(geo, cloth(0x7fa6b5), 0.42, 0.7, 5.62, 0.05, 0, -1.15);
+    if (lay === 0) for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) add(geo, cloth(0x7fa6b5), 3.63, 0.7, 5.28, 0.05, 0, 1.15);
   }
   if (id === 'autumn') {
     const pumpkin = (x, y, z, r, c) => { const geo = new THREE.SphereGeometry(r, 60, 24), p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), a = Math.atan2(Z, X), q = Math.hypot(X, Z) / r, k = 1 - 0.1 * q * Math.pow(Math.abs(Math.cos(a * 5)), 6); p.setXYZ(i, X * k, Y * 0.72 - 0.16 * r * Math.pow(1 - q, 2) * Math.sign(Y), Z * k); } geo.computeVertexNormals(); add(geo, mat(c, 0.55), x, y + r * 0.7, z); add(new THREE.CylinderGeometry(r * 0.07, r * 0.13, r * 0.42, 10), mat(0x7b6b3f, 0.9), x, y + r * 1.42, z, 0.15, 0, 0.18); };
@@ -67,7 +67,7 @@ export function buildSeason(id, { S, P, LAY, spots, solids }) {
     const lv = [0xb5562a, 0xd19a3a, 0x8f3b28, 0xc9782f].map(c => { const m = mat(c, 0.7); m.side = THREE.DoubleSide; return m; });
     if (table) { const [x, y, z] = table; vase(x, y, z, 0x6e5a48); for (let i = 0; i < 5; i++) { const a = i * 1.3; add(new THREE.CylinderGeometry(0.002, 0.003, 0.42, 6), mat(0x5a4632, 0.9), x + Math.cos(a) * 0.05, y + 0.34, z + Math.sin(a) * 0.05, Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25); for (let k = 0; k < 9; k++) { const t = 0.35 + k * 0.075; add(leafGeo(0.075, 0.045, 0.5), lv[(i + k) % 4], x + Math.cos(a) * 0.1 * t, y + 0.15 + 0.4 * t, z + Math.sin(a) * 0.1 * t, rnd() - 0.5, rnd() * 6.3, 0.3 + rnd() * 0.5); } } pumpkin(x + 0.2, y, z + 0.02, 0.055, 0xd07a2c); }
     for (let i = 0; i < 24; i++) add(leafGeo(0.075, 0.05, 0.15), lv[i % 4], 7.95 + rnd() * 1.8, 0.012 + rnd() * 0.01, D + 0.4 + rnd() * 0.7, 0, rnd() * 6.3, 0.02);
-    if (lay === 0) for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) add(geo, cloth(0xa9552c), 0.42, 0.7, 5.62, 0.05, 0, -1.15);
+    if (lay === 0) for (const geo of pillowGeo(0.42, 0.42, 0.16, 4)) add(geo, cloth(0xa9552c), 3.63, 0.7, 5.28, 0.05, 0, 1.15);
   }
   return g;
 }

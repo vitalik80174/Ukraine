@@ -170,7 +170,8 @@ export function buildInterior(S, P, solids, hooks = {}) {
 
   // ---- feature walls (thin paint layers) ----
   const paint = (x1, z1, x2, z2, c) => { const pm = surface(new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }), 'plaster', 0.35); if (hooks.addWallAO) hooks.addWallAO(pm); const m = box(x1, z1, x2, z2, 0, P.height - 0.01, pm); m.userData.wallLike = true; m.castShadow = false; };
-  paint(0.001, 2.6, 0.012, D, S.accent.living);            // living: wall behind the sofa
+  const east = S.id === 'jysk' || (((hooks.layout | 0) % 8) + 8) % 8 === 0; // the default arrangement: sofa on the partition, TV on the outer wall
+  if (east) paint(4.047, RB, 4.0495, D, S.accent.living); else paint(0.001, 2.6, 0.012, D, S.accent.living); // living: wall behind the sofa
   paint(W - 0.012, RB + 0.02, W - 0.001, D, S.accent.bedroom); // bedroom: wall behind the bed
   paint(4.18, RB + 0.02, 4.19, D, S.accent.room);           // room: left wall
 
@@ -394,7 +395,12 @@ export function buildInterior(S, P, solids, hooks = {}) {
   };
 
   if (LAY === 0) {          // вздовж стіни
-    rugAt(0.6, 4.3, 3.1, 6.7); buildSofa(0.02, 4.4, 0.86, 6.5, false); lowTable(1.75, 5.45); tvBench(4.55, 6.35); diningWall(2.95); shelfCase(3.61, 3.46, 4.04, 4.35);
+    diningWall(2.95); const k0 = g.children.length, s0 = solids.length;
+    rugAt(0.6, 4.2, 3.1, 6.7); buildSofa(0.02, 4.4, 0.86, 6.5, false); lowTable(1.75, 5.45); tvBench(4.55, 6.35); shelfCase(3.61, 3.46, 4.04, 4.35);
+    // the lounge is drawn with the sofa on the outer wall, then turned half round: the sofa stands by the partition, the TV opposite
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    for (const c of g.children.slice(k0)) { c.position.x = 4.05 - c.position.x; c.position.z = 10.9 - c.position.z; c.quaternion.premultiply(turn); }
+    for (const q of solids.slice(s0)) { const [a, b, c, d] = q; q[0] = 4.05 - c; q[1] = 10.9 - d; q[2] = 4.05 - a; q[3] = 10.9 - b; }
   } else if (LAY === 1) {   // їдальня біля вікна + острів (П-кухня)
     buildDining(2.0, 6.5); rugAt(0.6, 2.55, 3.2, 5.05); buildSofa(0.02, 2.7, 0.95, 5.0, false); coffeeTable(1.8, 3.85); tvWall(2.95, 4.8); kitchenIsland();
   } else if (LAY === 2) {   // кутовий диван
@@ -411,7 +417,7 @@ export function buildInterior(S, P, solids, hooks = {}) {
     peninsulaG(); rugAt(0.7, 3.8, 3.4, 6.3); buildSofa(0.02, 3.75, 0.9, 6.0, false); coffeeTable(1.7, 4.85); tvWall(4.0, 5.6); buildDining(2.6, 6.4);
   }
   // floor lamp in a free window corner, per arrangement
-  const LAMP = [[0.3, 6.78], [0.45, 6.95], [3.5, 7.0], [2.05, 7.25], [2.0, 6.9], [0.45, 6.95], [2.0, 6.95], [3.6, 6.9]];
+  const LAMP = [[3.76, 4.1], [0.45, 6.95], [3.5, 7.0], [2.05, 7.25], [2.0, 6.9], [0.45, 6.95], [2.0, 6.95], [3.6, 6.9]];
   const [lx, lz] = LAMP[LAY] || [0.45, 6.95];
   cyl(lx, lz, 0.14, 0.16, 0, 0.03, metal); cyl(lx, lz, 0.012, 0.012, 0.03, 1.5, metal);
   const fl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.28, 24, 1, true), mat(S.shade, 0.8)); fl.material.side = THREE.DoubleSide; fl.position.set(lx, 1.6, lz); g.add(fl);
@@ -460,7 +466,7 @@ export function buildInterior(S, P, solids, hooks = {}) {
     const fr = box(Math.min(cx, cx + face * 0.022), cz - w / 2 - 0.025, Math.max(cx, cx + face * 0.022), cz + w / 2 + 0.025, cy - h / 2 - 0.025, cy + h / 2 + 0.025, S.classic ? mat(S.metal, 0.35, 0.8) : S.id === 'loft' ? metal : wood);
     fr.userData.hideLow = true; fr.castShadow = false;
   };
-  art(0.013, 1.62, 5.35, 1.35, 0.85, 1, 5);
+  if (east) art(4.037, 1.62, 5.45, 1.35, 0.85, -1, 5); else art(0.013, 1.62, 5.35, 1.35, 0.85, 1, 5);
   art(4.192, 1.6, 5.2, 0.7, 0.95, 1, 9);
   art(W - 0.013, 1.9, 5.6, 1.1, 0.6, -1, 13);
 
@@ -559,12 +565,12 @@ export function buildInterior(S, P, solids, hooks = {}) {
     for (let y = 0.05; y < 2.35; y += 0.45) box(C.x1 + 0.01, lz1, lx2, lz2, y, y + 0.02, carc, true);
     for (let y = 0.07; y < 2.2; y += 0.45) for (let z = lz1 + 0.06; z < lz2 - 0.3; z += 0.36) if (r2() > 0.25) box(C.x1 + 0.05, z, lx2 - 0.04, z + 0.3, y, y + 0.2 + r2() * 0.12, mat([0xd9c8a8, 0xe8e4dc, S.cushion, 0x9aa0a6][(r2() * 4) | 0], 0.85));
     // hooks for bags in the free corner by the door
-    box(C.x2 - 0.5, 0.002, C.x2 - 0.08, 0.02, 1.14, 1.22, wood); for (const x of [C.x2 - 0.44, C.x2 - 0.29, C.x2 - 0.14]) box(x - 0.008, 0.02, x + 0.008, 0.07, 1.16, 1.18, metal);
+    box(C.x2 - 0.5, 0.002, C.x2 - 0.08, 0.02, 1.62, 1.7, wood); for (const x of [C.x2 - 0.44, C.x2 - 0.29, C.x2 - 0.14]) box(x - 0.008, 0.02, x + 0.008, 0.07, 1.64, 1.66, metal);
   }
-  box(7.32, 0.02, 7.74, 0.36, 0.0, 0.42, wood, true); box(7.33, 0.03, 7.73, 0.35, 0.42, 0.47, textile); // bench, clear of the toilet door when it is wide open
-  const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.02, 40), new THREE.MeshStandardMaterial({ color: 0xcfd8de, roughness: 0.05, metalness: 0.9 }));
-  mirror.rotation.x = Math.PI / 2; mirror.position.set(7.58, 1.55, 0.012); mirror.scale.set(0.7, 1, 0.7); g.add(mirror);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.015, 8, 40), metal); ring.position.copy(mirror.position); ring.position.z += 0.005; ring.scale.set(0.7, 0.7, 1); g.add(ring);
+  box(7.23, 0.02, 7.57, 0.36, 0.0, 0.42, wood, true); box(7.24, 0.03, 7.56, 0.35, 0.42, 0.47, textile); // bench, clear of the toilet door when it is wide open
+  const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.02, 40), new THREE.MeshBasicMaterial({ color: 0xe4e8ea }));
+  mirror.rotation.x = Math.PI / 2; mirror.position.set(7.01, 1.55, 2.818); mirror.scale.set(0.78, 1, 0.78); mirror.name = 'mirror'; mirror.userData.keep = true; mirror.material.userData = { own: true, mirror: true }; g.add(mirror); // between the two room doors, facing the entrance
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.015, 8, 40), metal); ring.position.copy(mirror.position); ring.position.z -= 0.005; ring.scale.set(0.78, 0.78, 1); g.add(ring);
 
   // ---- bathroom and toilet: tiled walls up to the ceiling, one accent wall in each ----
   {
@@ -578,7 +584,7 @@ export function buildInterior(S, P, solids, hooks = {}) {
     const X = 8.59, W2 = W;
     tiled('x', 1.12, X, W2, 0, HH, 1, main); tiled('x', 2.83, X, W2, 0, HH, -1, acc); tiled('z', W2, 1.12, 2.83, 0, HH, -1, main);
     tiled('z', X, 1.12, 1.68, 0, HH, 1, main); tiled('z', X, 2.5, 2.83, 0, HH, 1, main); tiled('z', X, 1.68, 2.5, 2.17, HH, 1, main);
-    tiled('x', 0, X, W2, 0, HH, 1, main); tiled('x', 1.0, X, W2, 0, HH, -1, main); tiled('z', W2, 0, 1.0, 0, HH, -1, acc); tiled('z', X, 0, 0.19, 0, HH, 1, main); tiled('z', X, 0.19, 0.97, 2.17, HH, 1, main);
+    tiled('x', 0, X, W2, 0, HH, 1, main); tiled('x', 1.0, X, 9.1, 0, HH, -1, main); tiled('x', 0.81, 9.1, W2, 0, HH, -1, main); tiled('z', 9.1, 0.81, 1.0, 0, HH, -1, main); tiled('z', W2, 0, 0.81, 0, HH, -1, acc); tiled('z', X, 0, 0.19, 0, HH, 1, main); tiled('z', X, 0.19, 0.97, 2.17, HH, 1, main);
     // mirror over the basin, shower on the bath, glass screen, towel warmer with a towel, paper holder
     const ch = S.id === 'loft' ? mat(0x17181b, 0.4, 0.5) : S.classic || S.id === 'avtor' ? mat(0xb8914a, 0.28, 0.85) : mat(0xc4c9cd, 0.14, 0.95), mir = new THREE.MeshStandardMaterial({ color: 0xd4dce0, roughness: 0.03, metalness: 0.95 });
     add(rbox(0.6, 0.8, 0.02, 0.008), mir, 9.12, 1.5, 2.812); add(rbox(0.62, 0.82, 0.012, 0.006), ch, 9.12, 1.5, 2.82);
@@ -587,7 +593,7 @@ export function buildInterior(S, P, solids, hooks = {}) {
     const gl = new THREE.MeshStandardMaterial({ color: 0xdfeeee, transparent: true, opacity: 0.2, roughness: 0.03, depthWrite: false }); { const q = add(new THREE.BoxGeometry(0.008, 1.45, 0.82), gl, 9.54, 1.285, 1.545); q.castShadow = false; } cyl(9.54, 1.955, 0.008, 0.008, 0.56, 2.01, ch, 12);
     for (const z of [1.3, 1.62]) cyl(X + 0.07, z, 0.011, 0.011, 1.0, 1.75, ch, 14); for (let i = 0; i < 7; i++) add(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 12), ch, X + 0.07, 1.05 + i * 0.105, 1.46, Math.PI / 2);
     add(rbox(0.035, 0.42, 0.24, 0.012), mat(S.cushion, 0.95), X + 0.085, 1.48, 1.46);
-    add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 28), mat(0xf6f5f1, 0.92), 9.55, 0.72, 0.945, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.007, 0.007, 0.15, 10), ch, 9.55, 0.72, 0.945, 0, 0, Math.PI / 2);
+    add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 28), mat(0xf6f5f1, 0.92), 9.55, 0.72, 0.755, 0, 0, Math.PI / 2); add(new THREE.CylinderGeometry(0.007, 0.007, 0.15, 10), ch, 9.55, 0.72, 0.755, 0, 0, Math.PI / 2);
   }
 
   // ---- plants ----
@@ -600,6 +606,6 @@ export function buildInterior(S, P, solids, hooks = {}) {
     for (let i = 0; i < n; i++) { const a = i * 2.39996, t = (i + 0.5) / n, rr = 0.03 + 0.09 * t; add(leafGeo(0.2 + 0.09 * Math.sin(i * 1.7) + 0.05 * (1 - t), 0.105, 0.55 + 0.3 * (1 - t)), i % 2 ? leaf : leaf2, x + Math.cos(a) * rr, 0.42 + h * 0.85 * t, z - Math.sin(a) * rr, 0, a, 0.25 + 0.75 * t); }
     solids.push([x - 0.2, z - 0.2, x + 0.2, z + 0.2, 2]);
   };
-  if (LAY === 0) plant(0.42, 7.32, 1.1); else plant(0.4, 7.35, 1.0); if (S.plants > 1) plant(9.95, 7.3, 0.8); if (S.plants > 2) plant(4.6, 7.05, 0.7);
+  if (LAY === 0) plant(0.27, 4.2, 0.95); else plant(0.4, 7.35, 1.0); if (S.plants > 1) plant(9.95, 7.3, 0.8); if (S.plants > 2) plant(4.6, 7.05, 0.7);
   return g;
 }

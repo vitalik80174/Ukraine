@@ -22,7 +22,7 @@ export const PLAN = {
     { x: 7.2, z: -0.15, w: 0.95, angle: 88, closed: 180, entry: 1 },
     { x: 5.77, z: 2.89, w: 0.8, angle: -92, closed: 0 },
     { x: 7.42, z: 2.89, w: 0.8, angle: -92, closed: 0 },
-    { x: 8.53, z: 0.26, w: 0.62, angle: -180, closed: -90 },
+    { x: 8.53, z: 0.26, w: 0.62, angle: -172, closed: -90 },
     { x: 8.53, z: 2.43, w: 0.66, angle: 180, closed: 90 },
     { x: 7.88, z: 7.85, w: 0.75, angle: 90, closed: 0, white: 1 }
   ],
@@ -41,7 +41,9 @@ export const PLAN = {
     { type: 'fridge', r: [0, 0.6, 0.6, 1.2] },    // west leg: integrated fridge, turned to face the room (+X)
     { type: 'tall', r: [0, 1.2, 0.6, 1.8] },      // west leg: oven + microwave пенал
     { type: 'vent', r: [4.05, 0, 4.3, 0.66] }, // вентиляційний блок до стелі (між кухнею-вітальнею й передпокоєм)
-    { type: 'panel', r: [5.6, 0, 5.95, 0.08] }, // in the walk-in wardrobe, by its door
+    { type: 'vent', r: [7.82, 0, 8.47, 0.235] }, // shaft in the hall corner, beside the toilet door (developer's plan)
+    { type: 'vent', r: [9.1, 0.81, W, 1.0] },    // shaft between the toilet and the bathroom, on the toilet side
+    { type: 'panel', r: [7.4, 0, 7.75, 0.08] }, // in the hall, right of the entrance door (confirmed by the user)
     { type: 'bath', r: [9.52, 1.15, W, 2.8] },
     { type: 'washer', r: [8.86, 1.15, 9.3, 1.75] },
     { type: 'sink', r: [8.8, 2.35, 9.43, RT] },
@@ -52,7 +54,7 @@ export const PLAN = {
     { x: 2.0, z: 0, f: 'S', k: 'kitchen' }, { x: 3.2, z: 0, f: 'S', k: 'kitchen' }, { x: 2.8, z: 0, f: 'S', k: 'hood' },
     { x: 0, z: 3.24, f: 'E', k: 'socket' }, { x: 0, z: 5.31, f: 'E', k: 'socket2' }, { x: 0, z: 6.7, f: 'E', k: 'socket' },
     { x: 4.05, z: 3.3, f: 'W', k: 'switch' },
-    { x: 6.05, z: 0, f: 'S', k: 'intercom' }, { x: 6.05, z: 0, f: 'S', k: 'switch2' }, { x: 8.0, z: 0, f: 'S', k: 'net' },
+    { x: 6.05, z: 0, f: 'S', k: 'intercom' }, { x: 6.05, z: 0, f: 'S', k: 'switch2' }, { x: 7.78, z: 0, f: 'S', k: 'net' },
     { x: 4.17, z: 4.2, f: 'E', k: 'socket' }, { x: 4.17, z: 6.33, f: 'E', k: 'socket2' }, { x: 7.17, z: 5.27, f: 'W', k: 'socket' }, { x: 6.75, z: RB, f: 'S', k: 'switch' }, { x: 5.4, z: RB, f: 'S', k: 'net' },
     { x: W, z: 3.97, f: 'W', k: 'socket' }, { x: W, z: 6.11, f: 'W', k: 'socket2' }, { x: 7.29, z: 5.1, f: 'E', k: 'socket' }, { x: 8.4, z: RB, f: 'S', k: 'switch' }, { x: 9.2, z: RB, f: 'S', k: 'ac' },
     { x: 9.9, z: 1.12, f: 'S', k: 'boiler' }, { x: 8.59, z: 2.6, f: 'E', k: 'km' }, { x: 8.47, z: 1.3, f: 'W', k: 'switch2' }

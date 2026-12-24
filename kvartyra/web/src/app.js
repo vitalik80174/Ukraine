@@ -42,6 +42,15 @@ renderer.setPixelRatio(curPR);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false; // the shadow map is redrawn only when the sun, a door or the furniture changes
 let dirty = 3, shadowDirty = true, lastActive = 0;
+// the round mirror in the hall: the flat is drawn once around it, again only when the furniture, the hour or the lamps change
+let mirCam = null, mirKey = '';
+function hallMirror() {
+  const m = interiorG && interiorG.visible && interiorG.getObjectByName('mirror'); if (!m) return;
+  const key = [m.uuid, seasonNow, SUN.m, SUN.d, Math.round(SUN.h * 4), lampAuto, JSON.stringify(lampSt)].join(); if (key === mirKey) return; mirKey = key;
+  if (!mirCam) { mirCam = new THREE.CubeCamera(0.05, 60, new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); mirCam.layers.mask = 7; mirCam.position.set(7.01, 1.55, 2.5); scene.add(mirCam); }
+  m.visible = false; mirCam.update(renderer, scene); m.visible = true;
+  if (m.material.envMap !== mirCam.renderTarget.texture) { m.material.envMap = mirCam.renderTarget.texture; m.material.needsUpdate = true; }
+}
 function invalidate(shadow) { dirty = Math.max(dirty, 2); lastActive = performance.now(); if (shadow) shadowDirty = true; }
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping;
@@ -505,7 +514,7 @@ const baseG = new THREE.Group(); house.add(baseG);
     }
   };
   for (const r of P.rooms) if (!['Балкон', 'Ванна', 'Туалет'].includes(r.name)) for (const [x1, z1, x2, z2] of r.rects) { run(z1, x1, x2, true, -1); run(z2, x1, x2, true, 1); run(x1, z1, z2, false, -1); run(x2, z1, z2, false, 1); }
-  for (const f of P.fixtures) if (f.type === 'vent') { const [x1, z1, x2, z2] = f.r; piece(x2, z1, x2 + BT, z2 + BT); piece(x1, z2, x2, z2 + BT); }
+  for (const f of P.fixtures) if (f.type === 'vent') { const [x1, z1, x2, z2] = f.r; if (z1 > 0) continue; if (x1 < 5) piece(x2, z1, x2 + BT, z2 + BT); else piece(x1 - BT, z1, x1, z2 + BT); piece(x1, z2, x2, z2 + BT); }
 }
 // everything that never moves becomes one mesh per material: a few dozen draw calls instead of several hundred
 for (const o of openables) { mergeStatic(o.g, true); o.g.traverse(m => { m.userData.openable = o.g; }); } // a door or a sash: one mesh per material, still tappable
@@ -1117,7 +1126,7 @@ for (const p of P.power) {
   tag(new THREE.Vector3(p.x + nx * 0.12, k.h + 0.08, p.z + nz * 0.12), `${k.name.replace('Подвійна розетка над стільницею', 'Розетка над стільницею')} · <b>${k.note}</b>`, 'elec');
 }
 for (const e of extras) { const [nx, nz] = NORM[e.f]; tag(new THREE.Vector3(e.x + nx * 0.1, e.h + 0.02, e.z + nz * 0.1), `<b>${e.no}</b><span> ${e.name}, ${Math.round(e.h * 100)} см</span>`, 'elec new'); }
-tag(new THREE.Vector3(5.775, 2.0, 0.15), 'Щиток · <b>160 см</b>', 'elec');
+tag(new THREE.Vector3(7.575, 2.0, 0.15), 'Щиток · <b>160 см</b>', 'elec');
 const tagRay = new THREE.Raycaster(); let tagFrame = 0, wallMeshes = null;
 function drawTags(final) {
   // while walking, hide tags that are behind a wall (checked every few frames)
@@ -1998,6 +2007,7 @@ function loop(t) {
   if (moving) tune(rawDt); else streak = 0;
   updateCamera();
   if (shadowDirty) { renderer.shadowMap.needsUpdate = true; shadowDirty = false; }
+  if (!moving && mode === 'walk' && !cmp && walker.z < 2.9 && walker.x > 4.05) hallMirror(); // it can only be seen from the hall
   if (cmp) drawCompare(); else if (!moving && t - lastActive >= 200 && !lite && mode !== 'plan' && drawFine()) ; else renderer.render(scene, camera); frames++;
   drawLabels(); drawChips(); drawTags(!moving); drawTape(); drawMinimap();
 }
