@@ -10,7 +10,7 @@ export const STYLES = [
   {
     id: 'scandi', short: 'Сканді', name: 'Скандинавський', sub: 'світлий дуб, біле, сіре й гірчичне',
     wall: 0xf7f6f2, door: 0xf2f0ea, cabinet: 0xf4f2ec, counter: 0xc9a77c, upper: 0xf4f2ec,
-    floors: { 'Кухня-вітальня': 'ash', 'Передпокій': 'ash', 'Кімната': 'ash', 'Спальня': 'ash', 'Ванна': 'tileWhite', 'Туалет': 'tileWhite', 'Балкон': 'stone' },
+    floors: { 'Кухня-вітальня': 'ash', 'Передпокій': 'ash', 'Кімната': 'ash', 'Спальня': 'ash', 'Ванна': 'tileTerr', 'Туалет': 'tileTerr', 'Балкон': 'stone' },
     accent: { living: 0xe8e3d8, bedroom: 0xb9c4bf, room: 0xf0ebe0 },
     sofa: 0xb8bbbd, cushion: 0xd9a63e, wood: 0xd4b48c, metal: 0x1e1f22, rug: 0xe9e4da, rug2: 0xcfc8bb,
     bed: 0xf1efe9, duvet: 0xdcdfe0, throw: 0xd9a63e, textile: 0xf3f1ec, plants: 3, shade: 0xffffff, lamp: 0xffe2b0
@@ -19,7 +19,7 @@ export const STYLES = [
     // the version with JYSK pieces: their sizes and catalogue colours, a name and price over each one (see jysk.js)
     id: 'jysk', short: 'JYSK', name: 'Меблі JYSK', sub: 'розміри й кольори з каталогу, над меблями назва й ціна',
     wall: 0xf6f4ef, door: 0xf2f0ea, cabinet: 0xefede7, counter: 0xc9a77c, upper: 0xefede7,
-    floors: { 'Кухня-вітальня': 'oakWarm', 'Передпокій': 'oakWarm', 'Кімната': 'oakWarm', 'Спальня': 'oakWarm', 'Ванна': 'tileSand', 'Туалет': 'tileSand', 'Балкон': 'stone' },
+    floors: { 'Кухня-вітальня': 'oakWarm', 'Передпокій': 'oakWarm', 'Кімната': 'oakWarm', 'Спальня': 'oakWarm', 'Ванна': 'tileTerr', 'Туалет': 'tileTerr', 'Балкон': 'stone' },
     accent: { living: 0xdfe3df, bedroom: 0xa9b7bb, room: 0xe9e4da },
     sofa: 0xc3c5c6, cushion: 0x4f7079, wood: 0xcba36f, metal: 0x1b1c1f, rug: 0xddd8cd, rug2: 0xb9b3a6,
     bed: 0xcba36f, duvet: 0xe6e6e2, throw: 0x4f7079, textile: 0xe9e6de, plants: 3, shade: 0xfaf8f2, lamp: 0xffe2b0
@@ -27,7 +27,7 @@ export const STYLES = [
   {
     id: 'japandi', short: 'Japandi', name: 'Japandi', sub: 'теплий мінімалізм: беж, горіх, оливка',
     wall: 0xece4d7, door: 0xb79a78, cabinet: 0x7f8562, counter: 0xe9e2d4, upper: 0xe9e2d4,
-    floors: { 'Кухня-вітальня': 'oakWarm', 'Передпокій': 'oakWarm', 'Кімната': 'oakWarm', 'Спальня': 'oakWarm', 'Ванна': 'tileSand', 'Туалет': 'tileSand', 'Балкон': 'stone' },
+    floors: { 'Кухня-вітальня': 'oakWarm', 'Передпокій': 'oakWarm', 'Кімната': 'oakWarm', 'Спальня': 'oakWarm', 'Ванна': 'tileTerrWarm', 'Туалет': 'tileTerrWarm', 'Балкон': 'stone' },
     accent: { living: 0xd9cbb5, bedroom: 0xcbb79a, room: 0xe3d7c4 },
     sofa: 0xd8ccb8, cushion: 0xb5653f, wood: 0x6b4a32, metal: 0x2a2622, rug: 0xcdbfa6, rug2: 0xb9a888,
     bed: 0x6b4a32, duvet: 0xe7dfd0, throw: 0x8a8f6a, textile: 0xe4d9c6, plants: 2, shade: 0xf1e6cf, lamp: 0xffd39a, low: true
@@ -35,7 +35,7 @@ export const STYLES = [
   {
     id: 'loft', short: 'Лофт', name: 'Лофт', sub: 'графіт, горіх, коньячна шкіра й чорний метал',
     wall: 0xe9e8e5, door: 0x2b2d30, cabinet: 0x26282b, counter: 0x8d6a4a, upper: 0x26282b,
-    floors: { 'Кухня-вітальня': 'walnutDark', 'Передпокій': 'polished', 'Кімната': 'walnutDark', 'Спальня': 'walnutDark', 'Ванна': 'tileDark', 'Туалет': 'tileDark', 'Балкон': 'polished' },
+    floors: { 'Кухня-вітальня': 'walnutDark', 'Передпокій': 'polished', 'Кімната': 'walnutDark', 'Спальня': 'walnutDark', 'Ванна': 'tileTerrDark', 'Туалет': 'tileTerrDark', 'Балкон': 'polished' },
     accent: { living: 0x9a9c9e, bedroom: 0x5d6064, room: 0xa3a5a7 },
     sofa: 0x8a4f2a, cushion: 0xd8d2c6, wood: 0x5a3b26, metal: 0x151618, rug: 0x5c5f63, rug2: 0x3e4044,
     bed: 0x2b2d30, duvet: 0xbfc2c4, throw: 0x8a4f2a, textile: 0x8f9396, plants: 2, shade: 0x151618, lamp: 0xffc070
@@ -43,7 +43,7 @@ export const STYLES = [
   {
     id: 'lviv', short: 'Класика', name: 'Львівська класика', sub: 'смарагд, ялинка-паркет, латунь і оксамит',
     wall: 0xf4efe6, door: 0xf4efe6, cabinet: 0x2f4a3f, counter: 0xece7dd, upper: 0xf4efe6,
-    floors: { 'Кухня-вітальня': 'herring', 'Передпокій': 'herring', 'Кімната': 'herring', 'Спальня': 'herring', 'Ванна': 'tileGreen', 'Туалет': 'tileGreen', 'Балкон': 'stone' },
+    floors: { 'Кухня-вітальня': 'herring', 'Передпокій': 'herring', 'Кімната': 'herring', 'Спальня': 'herring', 'Ванна': 'tileHex', 'Туалет': 'tileHex', 'Балкон': 'stone' },
     accent: { living: 0x2f4a3f, bedroom: 0x6b3a3f, room: 0x2e3f5c },
     sofa: 0x2e3f5c, cushion: 0xc9a14a, wood: 0x6d4a2f, metal: 0xb8914a, rug: 0x8c3b34, rug2: 0xd9c49c,
     bed: 0x6b3a3f, duvet: 0xf2ede2, throw: 0xc9a14a, textile: 0xe7dcc8, plants: 3, shade: 0xf1e6cf, lamp: 0xffd08a, classic: true
@@ -53,7 +53,7 @@ export const STYLES = [
     // стеля 2,62 → низькі меблі (low), верхні шафи в колір стін «розчиняються»; кухня в глибині — темний якір,
     // світло тікає до вікон; тепла база під південно-східне сонце; латунь замість сталі
     wall: 0xefe9df, door: 0xe3dccd, cabinet: 0x2a362e, counter: 0xd9cfbc, upper: 0xefe9df,
-    floors: { 'Кухня-вітальня': 'herring', 'Передпокій': 'herring', 'Кімната': 'herring', 'Спальня': 'herring', 'Ванна': 'tileSand', 'Туалет': 'tileSand', 'Балкон': 'stone' },
+    floors: { 'Кухня-вітальня': 'herring', 'Передпокій': 'herring', 'Кімната': 'herring', 'Спальня': 'herring', 'Ванна': 'tileCement', 'Туалет': 'tileCement', 'Балкон': 'stone' },
     accent: { living: 0xa9643f, bedroom: 0x2f4147, room: 0xcbb795 },
     sofa: 0xe5ded1, cushion: 0xb3572f, wood: 0x5f4530, metal: 0xb08d57, rug: 0xc9bca4, rug2: 0x9e8e72,
     bed: 0x5f4530, duvet: 0xe9e2d4, throw: 0xc08a3e, textile: 0xe8e0d0, plants: 3, shade: 0xefe4cf, lamp: 0xffd9a0, low: true
@@ -82,8 +82,45 @@ export function extraFloors(canvasTex, woodTex, tileTex, rnd) {
     const r = rnd(9); g.fillStyle = '#b4b3ae'; g.fillRect(0, 0, w, h);
     for (let i = 0; i < 6000; i++) { const v = 150 + r() * 60 | 0; g.fillStyle = `rgba(${v},${v},${v},${0.03 + r() * 0.05})`; const s = 1 + r() * 5; g.fillRect(r() * w, r() * h, s, s); }
   }, 0.4, 0.4);
+  // floor tiles for the wet rooms. size — metres covered by one repeat, bump — a separate height picture, so that a flat matt tile stays flat and only the joints sink
+  const wet = (w, h, size, draw) => {
+    const b = document.createElement('canvas'); b.width = w; b.height = h; const k = b.getContext('2d'); k.fillStyle = '#fff'; k.fillRect(0, 0, w, h);
+    const t = canvasTex(w, h, g => draw(g, k, w, h), 1 / size[0], 1 / size[1]); t.tileSize = size; t.bump = b; return t;
+  };
+  const terrazzo = (base, chips, joint, seed) => wet(1536, 1536, [1.2, 1.2], (g, k, w) => { // 60 × 60 cm
+    const r = rnd(seed), T = w / 2; g.fillStyle = base; g.fillRect(0, 0, w, w);
+    for (let i = 0; i < 9000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.14)' : 'rgba(60,54,46,.10)'; const q = 1 + r() * 2.4; g.fillRect(r() * w, r() * w, q, q); }
+    for (let tx = 0; tx < 2; tx++) for (let ty = 0; ty < 2; ty++) { g.save(); g.beginPath(); g.rect(tx * T, ty * T, T, T); g.clip();
+      for (let i = 0; i < 620; i++) { const big = r() > 0.86, R = big ? 11 + r() * 12 : 2.5 + r() * r() * 9, x = tx * T + r() * T, y = ty * T + r() * T, n = 5 + (r() * 3 | 0), a0 = r() * 7, sq = 0.55 + r() * 0.45;
+        g.fillStyle = chips[r() * chips.length | 0]; g.globalAlpha = 0.72 + r() * 0.28; g.beginPath(); for (let q = 0; q < n; q++) { const a = a0 + q / n * Math.PI * 2 + (r() - 0.5) * 0.5, d = R * (0.72 + r() * 0.4); g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d * sq); } g.fill(); }
+      g.globalAlpha = 1; g.restore(); }
+    g.fillStyle = joint; k.fillStyle = '#666'; for (const c of [g, k]) for (const p of [0, T]) { c.fillRect(p, 0, 3, w); c.fillRect(0, p, w, 3); }
+  });
+  const hex = () => wet(1536, 1330, [1.2, 1.2 * Math.sqrt(3) / 2], (g, k, w, h) => { // hexagons 20 cm across, green ones scattered over cream
+    const r = rnd(19), n = 6, dx = w / n, dy = h / 6, R = dx / Math.sqrt(3); g.fillStyle = '#b9b2a2'; g.fillRect(0, 0, w, h); k.fillStyle = '#666'; k.fillRect(0, 0, w, h);
+    for (let j = 0; j < 6; j++) for (let i = 0; i < n; i++) { const green = (i * 2 + j * 3 + (j >> 1)) % 7 < 2, l = (r() - 0.5) * 5, col = green ? `hsl(156,${28 + r() * 6}%,${29 + l}%)` : `hsl(42,28%,${86 + l * 0.6}%)`;
+      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { const x = i * dx + (j % 2) * dx / 2 + ox, y = j * dy + oy; if (x < -dx || x > w + dx || y < -dx || y > h + dx) continue;
+        for (const c of [g, k]) { c.beginPath(); for (let q = 0; q < 6; q++) c.lineTo(x + Math.sin(q * Math.PI / 3) * (R - 2.2), y + Math.cos(q * Math.PI / 3) * (R - 2.2)); c.fillStyle = c === k ? '#fff' : col; c.fill(); } } }
+    for (let i = 0; i < 5000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,255,255,.05)' : 'rgba(40,36,28,.05)'; const q = 1 + r() * 5; g.fillRect(r() * w, r() * h, q, q); }
+  });
+  const cement = () => wet(1536, 1536, [1.2, 1.2], (g, k, w) => { // 20 × 20 cm cement-look tiles, the ornament closes over four of them
+    const r = rnd(31), n = 6, T = w / n, A = '#e6dccb', B = '#c09274', C = '#6b7a78';
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { g.save(); g.translate(i * T + T / 2, j * T + T / 2); g.rotate(((i % 2) ? (j % 2 ? 2 : 1) : (j % 2 ? 3 : 0)) * Math.PI / 2); g.translate(-T / 2, -T / 2); g.beginPath(); g.rect(0, 0, T, T); g.clip();
+      g.fillStyle = A; g.fillRect(0, 0, T, T);
+      const ring = (x, y, R, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, R, 0, 7); g.fill(); };
+      ring(T, T, T * 0.86, B); ring(T, T, T * 0.7, A); ring(T, T, T * 0.3, C); // big circle around the shared corner
+      g.fillStyle = C; g.beginPath(); g.moveTo(T, T * 0.36); g.quadraticCurveTo(T * 0.8, T * 0.55, T * 0.42, T * 0.42); g.quadraticCurveTo(T * 0.55, T * 0.8, T * 0.36, T); g.lineTo(T * 0.58, T); g.quadraticCurveTo(T * 0.66, T * 0.66, T, T * 0.58); g.fill();
+      ring(0, 0, T * 0.24, B); ring(0, 0, T * 0.13, A); g.restore();
+      g.fillStyle = `rgba(${r() > 0.5 ? '255,250,240' : '60,48,36'},${r() * 0.07})`; g.fillRect(i * T, j * T, T, T); }
+    for (let i = 0; i < 9000; i++) { g.fillStyle = r() > 0.5 ? 'rgba(255,250,240,.07)' : 'rgba(50,40,30,.06)'; const q = 1 + r() * 5; g.fillRect(r() * w, r() * w, q, q); }
+    g.fillStyle = '#c9bda8'; k.fillStyle = '#666'; for (const c of [g, k]) for (let i = 0; i < n; i++) { c.fillRect(i * T - 1, 0, 2.5, w); c.fillRect(0, i * T - 1, w, 2.5); }
+  });
   return {
     herring, polished,
+    tileTerr: () => terrazzo('#e9e6df', ['#86a094', '#5f7d70', '#c9a77c', '#b9b4aa', '#8d8a84', '#d8c9b0', '#f8f6f1'], '#c3beb4', 53),
+    tileTerrWarm: () => terrazzo('#dccfba', ['#b08a62', '#8a8f6a', '#f1e8d8', '#a99b86', '#c7a98a', '#7a6a55'], '#b8aa94', 59),
+    tileTerrDark: () => terrazzo('#5a5d60', ['#8f9396', '#6b6f73', '#c9c6bf', '#8a5a3c', '#55585b', '#26282b'], '#2b2d30', 67),
+    tileHex: hex, tileCement: cement,
     ash: () => woodTex([38, 30, 76], 51),
     oakWarm: () => woodTex([30, 42, 60], 61),
     walnutDark: () => woodTex([24, 35, 30], 71),
@@ -522,11 +559,11 @@ export function buildInterior(S, P, solids, hooks = {}) {
     for (let y = 0.05; y < 2.35; y += 0.45) box(C.x1 + 0.01, lz1, lx2, lz2, y, y + 0.02, carc, true);
     for (let y = 0.07; y < 2.2; y += 0.45) for (let z = lz1 + 0.06; z < lz2 - 0.3; z += 0.36) if (r2() > 0.25) box(C.x1 + 0.05, z, lx2 - 0.04, z + 0.3, y, y + 0.2 + r2() * 0.12, mat([0xd9c8a8, 0xe8e4dc, S.cushion, 0x9aa0a6][(r2() * 4) | 0], 0.85));
     // hooks for bags in the free corner by the door
-    box(C.x2 - 0.5, 0.002, C.x2 - 0.08, 0.02, 1.62, 1.7, wood); for (const x of [C.x2 - 0.44, C.x2 - 0.29, C.x2 - 0.14]) box(x - 0.008, 0.02, x + 0.008, 0.07, 1.64, 1.66, metal);
+    box(C.x2 - 0.5, 0.002, C.x2 - 0.08, 0.02, 1.14, 1.22, wood); for (const x of [C.x2 - 0.44, C.x2 - 0.29, C.x2 - 0.14]) box(x - 0.008, 0.02, x + 0.008, 0.07, 1.16, 1.18, metal);
   }
   box(7.32, 0.02, 7.74, 0.36, 0.0, 0.42, wood, true); box(7.33, 0.03, 7.73, 0.35, 0.42, 0.47, textile); // bench, clear of the toilet door when it is wide open
   const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.02, 40), new THREE.MeshStandardMaterial({ color: 0xcfd8de, roughness: 0.05, metalness: 0.9 }));
-  mirror.rotation.x = Math.PI / 2; mirror.position.set(7.95, 1.25, 0.012); mirror.scale.set(0.7, 1, 0.7); g.add(mirror);
+  mirror.rotation.x = Math.PI / 2; mirror.position.set(7.58, 1.55, 0.012); mirror.scale.set(0.7, 1, 0.7); g.add(mirror);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.015, 8, 40), metal); ring.position.copy(mirror.position); ring.position.z += 0.005; ring.scale.set(0.7, 0.7, 1); g.add(ring);
 
   // ---- bathroom and toilet: tiled walls up to the ceiling, one accent wall in each ----

@@ -31,8 +31,8 @@ export const PLAN = {
     { name: 'Передпокій', area: 12.62, floor: 'stone', rects: [[4.05, 0, 8.47, RT]], label: [6.2, 1.5] },
     { name: 'Кімната', area: 14.2, floor: 'light', rects: [[4.17, RB, 7.17, D]], label: [5.67, 5.3] },
     { name: 'Спальня', area: 14.25, floor: 'walnut', rects: [[7.29, RB, W, D]], label: [8.8, 5.3] },
-    { name: 'Ванна', area: 2.8, floor: 'tile', rects: [[8.59, 1.12, W, RT]], label: [9.2, 2.0] },
-    { name: 'Туалет', area: 1.65, floor: 'tile', rects: [[8.59, 0, W, 1.0]], label: [9.2, 0.5] },
+    { name: 'Ванна', area: 2.8, floor: 'tileTerr', rects: [[8.59, 1.12, W, RT]], label: [9.2, 2.0] },
+    { name: 'Туалет', area: 1.65, floor: 'tileTerr', rects: [[8.59, 0, W, 1.0]], label: [9.2, 0.5] },
     { name: 'Балкон', area: 2.13, floor: 'stone', rects: [[7.79, D + 0.3, 9.89, D + 1.17]], label: [8.84, D + 0.75] }
   ],
   balcony: [[7.69, D + 0.3, 7.79, D + 1.27], [9.89, D + 0.3, 9.99, D + 1.27], [7.69, D + 1.17, 9.99, D + 1.27]],
@@ -41,7 +41,7 @@ export const PLAN = {
     { type: 'fridge', r: [0, 0.6, 0.6, 1.2] },    // west leg: integrated fridge, turned to face the room (+X)
     { type: 'tall', r: [0, 1.2, 0.6, 1.8] },      // west leg: oven + microwave пенал
     { type: 'vent', r: [4.05, 0, 4.3, 0.66] }, // вентиляційний блок до стелі (між кухнею-вітальнею й передпокоєм)
-    { type: 'panel', r: [7.4, 0, 7.75, 0.08] },
+    { type: 'panel', r: [5.6, 0, 5.95, 0.08] }, // in the walk-in wardrobe, by its door
     { type: 'bath', r: [9.52, 1.15, W, 2.8] },
     { type: 'washer', r: [8.86, 1.15, 9.3, 1.75] },
     { type: 'sink', r: [8.8, 2.35, 9.43, RT] },

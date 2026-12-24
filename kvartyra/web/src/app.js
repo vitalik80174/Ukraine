@@ -394,7 +394,7 @@ for (const f of P.fixtures) {
     const tap = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.2, 10), M.steel); tap.position.set((x1 + x2) / 2, 0.96, fz); fx.add(tap);
     solids.push([x1, z1, x2, z2, 1]);
   } else if (f.type === 'panel') {
-    box(x1, z1, x2, z2, 1.35, 1.85, M.frame, wallsG);
+    box(x1, z1, x2, z2, 1.4, 1.9, M.frame, wallsG); box(x1 + 0.022, z2, x2 - 0.022, z2 + 0.006, 1.422, 1.878, M.white, wallsG); box(x2 - 0.05, z2 + 0.006, x2 - 0.036, z2 + 0.014, 1.61, 1.69, M.steel, wallsG); // consumer unit: case, lid, latch
   }
 }
 
@@ -478,6 +478,8 @@ for (const w of P.walls) if (w.ext && w.axis === 'x' && w.t1 > 1) for (const h o
   block(-40, -16, -0.31, P.depth + 0.3, 0, H + 0.3);                   // flats on the left
   block(P.width + 0.31, -16, P.width + 40, P.depth + 0.3, 0, H + 0.3); // flats on the right
   block(-0.3, -16, P.width + 0.3, -0.31, 0, H + 0.3);                  // the corridor side
+  // no direct sun in the hall: it has no window of its own, so the openings into the sunny rooms stay dark for sunbeams
+  block(5.7, 2.87, 6.64, 2.91, 0, H); block(7.35, 2.87, 8.29, 2.91, 0, H); block(4.09, 0.6, 4.13, 2.9, 0, H);
   sun.shadow.camera.layers.enable(2); camera.layers.enable(2);
 }
 // ceiling — only while walking, so the doll-house view stays open
@@ -742,10 +744,10 @@ function styleFloor(f, key) {
   const k = key + ':' + f.w.toFixed(2) + ':' + f.h.toFixed(2);
   if (!styleFloorMats.has(k)) {
     const coarse = key === 'polished' || key === 'concrete';
-    const t = floorTex(key).clone(); t.repeat.set(f.w * (coarse ? 0.4 : 0.7), f.h * (coarse ? 0.4 : 0.7)); t.needsUpdate = true;
-    const nk = 'n:' + key; if (!floorCache[nk]) { const nt = new THREE.CanvasTexture(normalCanvas(floorTex(key).image, key === 'concrete' || key === 'polished' ? 0.6 : 1.1)); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.anisotropy = 8; floorCache[nk] = nt; }
-    const nm = floorCache[nk].clone(); nm.repeat.copy(t.repeat); nm.rotation = t.rotation; nm.needsUpdate = true; // relief from the same picture
-    styleFloorMats.set(k, new THREE.MeshStandardMaterial({ map: t, normalMap: nm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: key.startsWith('tile') ? 0.22 : key === 'polished' ? 0.32 : key === 'concrete' ? 0.95 : key === 'stone' ? 0.6 : 0.5, envMapIntensity: key === 'concrete' ? 0.6 : 1 }));
+    const t = floorTex(key).clone(); const src = floorTex(key), sz = src.tileSize; t.repeat.set(f.w * (sz ? 1 / sz[0] : coarse ? 0.4 : 0.7), f.h * (sz ? 1 / sz[1] : coarse ? 0.4 : 0.7)); if (sz) t.offset.set(-(8.59 / sz[0]) % 1, 0); t.needsUpdate = true; // a whole tile starts at the wall with the doors
+    const nk = 'n:' + key; if (!floorCache[nk]) { const nt = new THREE.CanvasTexture(normalCanvas(src.bump || src.image, key === 'concrete' || key === 'polished' ? 0.6 : 1.1)); nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.anisotropy = 8; floorCache[nk] = nt; }
+    const nm = floorCache[nk].clone(); nm.repeat.copy(t.repeat); nm.offset.copy(t.offset); nm.rotation = t.rotation; nm.needsUpdate = true; // relief from the same picture
+    styleFloorMats.set(k, new THREE.MeshStandardMaterial({ map: t, normalMap: nm, normalScale: new THREE.Vector2(0.6, 0.6), roughness: sz ? 0.42 : key.startsWith('tile') ? 0.22 : key === 'polished' ? 0.32 : key === 'concrete' ? 0.95 : key === 'stone' ? 0.6 : 0.5, envMapIntensity: key === 'concrete' ? 0.6 : 1 }));
   }
   return styleFloorMats.get(k);
 }
@@ -1115,7 +1117,7 @@ for (const p of P.power) {
   tag(new THREE.Vector3(p.x + nx * 0.12, k.h + 0.08, p.z + nz * 0.12), `${k.name.replace('Подвійна розетка над стільницею', 'Розетка над стільницею')} · <b>${k.note}</b>`, 'elec');
 }
 for (const e of extras) { const [nx, nz] = NORM[e.f]; tag(new THREE.Vector3(e.x + nx * 0.1, e.h + 0.02, e.z + nz * 0.1), `<b>${e.no}</b><span> ${e.name}, ${Math.round(e.h * 100)} см</span>`, 'elec new'); }
-tag(new THREE.Vector3(7.57, 1.95, 0.15), 'Щиток · <b>160 см</b>', 'elec');
+tag(new THREE.Vector3(5.775, 2.0, 0.15), 'Щиток · <b>160 см</b>', 'elec');
 const tagRay = new THREE.Raycaster(); let tagFrame = 0, wallMeshes = null;
 function drawTags(final) {
   // while walking, hide tags that are behind a wall (checked every few frames)
@@ -1396,6 +1398,7 @@ const PAINTS = [
 const FLOORS = [
   ['Як у стилі', null], ['Дуб', 'oak'], ['Світлий дуб', 'light'], ['Ясен', 'ash'], ['Теплий дуб', 'oakWarm'], ['Горіх', 'walnut'], ['Темний горіх', 'walnutDark'],
   ['Ялинка', 'herring'], ['Мікроцемент', 'polished'], ['Стяжка', 'concrete'], ['Камінь', 'stone'],
+  ['Терацо світлий', 'tileTerr'], ['Терацо теплий', 'tileTerrWarm'], ['Терацо темний', 'tileTerrDark'], ['Шестикутна', 'tileHex'], ['З візерунком', 'tileCement'],
   ['Плитка біла', 'tileWhite'], ['Плитка сіра', 'tile'], ['Плитка пісок', 'tileSand'], ['Плитка зелена', 'tileGreen'], ['Плитка графіт', 'tileDark']
 ];
 const CEILS = [['Біла', null], ...PAINTS.slice(1)];
