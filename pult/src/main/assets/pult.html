@@ -272,6 +272,26 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .say{display:flex;gap:8px;margin-top:14px}
 .say input{flex:1;min-width:0;font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .say button{flex:none;border:0;border-radius:12px;padding:10px 16px;font-weight:700;background:var(--ok);color:#06281c}
+/* «Мої кнопки»: the user's own one-tap scenes */
+.myh{display:flex;align-items:baseline;justify-content:space-between;margin:16px 2px 8px;gap:10px}
+.myh h4{margin:0;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:700}
+.myh span{font-size:11.5px;color:var(--dim)}
+.myk{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.mb{position:relative;display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);border-radius:16px;padding:10px 12px;
+  background:linear-gradient(135deg,var(--g,rgba(47,211,154,.14)),rgba(255,255,255,.02) 75%),var(--panel2);transition:transform .12s,box-shadow .25s;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.mb .ic{font-size:26px;line-height:1;flex:none}
+.mb b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb small{display:block;color:var(--dim);font-size:11.5px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mb>div{min-width:0}
+.mb:active{transform:scale(.96)}
+.mb.ping{animation:ping .5s}
+.mb::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:calc(var(--h,0)*100%);background:var(--ok);border-radius:2px}
+.mb.add{justify-content:center;border-style:dashed;background:rgba(255,255,255,.02);color:var(--ok);font-weight:700;font-size:13.5px;min-height:58px}
+.mb.add .ic{font-size:20px}
+.icons{display:flex;flex-wrap:wrap;gap:6px}
+.icons button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-size:22px;line-height:1;padding:0}
+.icons button.y{border-color:var(--ok);background:rgba(47,211,154,.16);box-shadow:0 0 0 2px rgba(47,211,154,.25)}
+.sheet .del{margin-right:auto;background:rgba(255,107,91,.12)!important;color:var(--bad)}
 .qnote{margin:10px 2px 0;color:var(--dim);font-size:12.5px}
 .qnote.warn{color:var(--warn)}
 
@@ -312,6 +332,8 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
       </div>
       <div class="sl"><span class="ic" aria-hidden="true">☀️</span><input type="range" id="qBright" min="5" max="100" step="5" value="60" aria-label="Яскравість"><output id="qBrightO">60%</output><button class="mini" id="qAuto">авто</button></div>
       <div class="sl"><span class="ic" aria-hidden="true">🔊</span><input type="range" id="qVol" min="0" max="100" step="5" value="40" aria-label="Гучність"><output id="qVolO">40%</output><button class="mini" id="qMute">0</button></div>
+      <div class="myh"><h4>Мої кнопки</h4><span id="myHint">притримайте кнопку, щоб змінити</span></div>
+      <div class="myk" id="myk"></div>
       <form class="say" id="qSay" autocomplete="off"><input type="text" id="qSayT" maxlength="200" placeholder="Що сказати вголос?" aria-label="Що сказати вголос"><button type="submit">🗣 Сказати</button></form>
       <p class="qnote" id="qNote">Спрацьовує одразу й пишеться в журнал — так само, як команда від Claude.</p>
     </section>
@@ -350,7 +372,8 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
         <span>Розклад <em>· щодня, у будні чи один раз</em></span>
         <span>Готові плани <em>· ранок, нічник, Небо ввечері</em></span>
         <span>Швидкі кнопки <em>· ліхтарик, яскравість, гучність просто на планшеті</em></span>
-        <span class="new">Тиждень <em>· розклад стрічкою й скільки до наступного</em></span>
+        <span>Тиждень <em>· розклад стрічкою й скільки до наступного</em></span>
+        <span class="new">Мої кнопки <em>· кілька дій одним дотиком</em></span>
       </div>
     </section>
     <div class="foot"><button class="chip" id="btnTest">Перевірити голосом</button><span class="ver" id="ver">Лабораторія Claude</span></div>
@@ -370,10 +393,11 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
   <form id="planForm" autocomplete="off">
     <h3 id="sheetTitle">Новий розклад</h3>
     <div class="row">
-      <label class="f">Коли<input type="time" id="fTime" value="07:30" required></label>
+      <label class="f" id="fTimeL">Коли<input type="time" id="fTime" value="07:30" required></label>
       <label class="f">Назва<input type="text" id="fName" maxlength="40" placeholder="Наприклад, Ранок"></label>
     </div>
-    <div>
+    <div class="icons" id="fIcons" hidden></div>
+    <div id="fWhen">
       <div class="dpick" id="fDays"></div>
       <div class="quick"><button type="button" data-d="1111111">щодня</button><button type="button" data-d="1111100">будні</button><button type="button" data-d="0000011">вихідні</button><button type="button" class="once" id="fOnce" hidden></button></div>
     </div>
@@ -386,7 +410,7 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
       <label class="t"><input type="checkbox" id="cShow"><span>Показати напис</span><input type="text" id="fShow" placeholder="Не забудь парасольку"></label>
     </div>
     <p class="err" id="fErr"></p>
-    <div class="btns"><button type="button" class="cancel" id="fCancel">Скасувати</button><button type="submit" class="save">Зберегти</button></div>
+    <div class="btns"><button type="button" class="cancel del" id="fDel" hidden>Видалити</button><button type="button" class="cancel" id="fCancel">Скасувати</button><button type="submit" class="save">Зберегти</button></div>
   </form>
 </div>
 <div class="msg" id="msg" hidden><div><p id="msgText"></p><small>Напис від Claude · торкніться, щоб закрити</small></div></div>
@@ -453,6 +477,8 @@ function ago(t) {
   return d.toDateString() === today.toDateString() ? 'сьогодні ' + hm : d.toLocaleDateString('uk-UA', { day: 'numeric', month: 'short' }) + ', ' + hm;
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const store = { get: (k, d) => { try { const v = localStorage.getItem('pult.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set: (k, v) => { try { localStorage.setItem('pult.' + k, JSON.stringify(v)); } catch (e) {} } };
 
 let lastLogKey = '';
 function render() {
@@ -858,7 +884,13 @@ $('fBright').oninput = () => { $('oBright').textContent = $('fBright').value + '
 $('fVol').oninput = () => { $('oVol').textContent = $('fVol').value + '%'; $('cVol').checked = true; };
 ['fSay', 'fShow'].forEach(id => $(id).oninput = () => { $(id === 'fSay' ? 'cSay' : 'cShow').checked = !!$(id).value.trim(); });
 $('fApp').onchange = () => $('cOpen').checked = true;
+let sceneMode = false, sceneEdit = -1, fIc = '⭐';
+function sheetMode(scene) {
+  sceneMode = scene; $('fTimeL').hidden = scene; $('fWhen').hidden = scene; $('fIcons').hidden = !scene; $('fDel').hidden = !(scene && sceneEdit >= 0);
+  $('fTime').required = !scene; $('fName').placeholder = scene ? 'Наприклад, Мультики' : 'Наприклад, Ранок';
+}
 function openSheet(p, tpl) {
+  sceneEdit = -1; sheetMode(false);
   editing = tpl ? null : p || null;
   $('sheetTitle').textContent = tpl ? tpl.ic + ' ' + p.name : p ? 'Змінити розклад' : 'Новий розклад';
   $('fErr').textContent = '';
@@ -884,6 +916,7 @@ $('fCancel').onclick = () => $('sheet').hidden = true;
 $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = true; };
 $('planForm').onsubmit = e => {
   e.preventDefault();
+  if (sceneMode) return saveScene();
   const actions = [];
   if ($('cWake').checked) actions.push({ do: 'wake' });
   if ($('cBright').checked) actions.push({ do: 'brightness', level: String($('fBright').value) });
@@ -902,6 +935,75 @@ $('planForm').onsubmit = e => {
   const line = P.addPlan(JSON.stringify(q));
   if (String(line).startsWith('✗')) return $('fErr').textContent = String(line).slice(2);
   $('sheet').hidden = true; renderPlans(true); toast('Збережено: «' + name + '» ' + (fDate ? fDate.split('-').reverse().slice(0, 2).join('.') + ' ' : '') + 'о ' + $('fTime').value);
+};
+
+// ---------- «Мої кнопки»: the user's own scenes — several actions under one tap, kept on the tablet ----------
+const ICONS = ['⭐', '🎬', '📺', '🧸', '🍳', '📖', '🛁', '🎵', '💡', '🌙', '☀️', '🧘', '🎮', '📡', '🪟', '👋'];
+const SCENE_G = ['rgba(47,211,154,.16)', 'rgba(255,190,80,.16)', 'rgba(120,140,255,.18)', 'rgba(255,107,91,.15)', 'rgba(200,120,255,.16)', 'rgba(80,200,255,.15)'];
+const SCENE_DEMO = [
+  { ic: '🎬', name: 'Мультики', actions: [{ do: 'wake' }, { do: 'brightness', level: '70' }, { do: 'volume', level: 50 }, { do: 'open', app: 'YouTube' }] },
+  { ic: '📖', name: 'Читаю', actions: [{ do: 'brightness', level: '35' }, { do: 'volume', level: 0 }, { do: 'show', text: 'Тихо — читаю 📖' }] },
+  { ic: '👋', name: 'Я вдома', actions: [{ do: 'wake' }, { do: 'open', app: 'ua.nebo.widget' }, { do: 'say', text: 'З поверненням! Ось небо над Львовом.' }] }
+];
+let scenes = store.get('scenes', null);
+if (!Array.isArray(scenes)) scenes = demo && qs.get('scenes') !== '0' ? SCENE_DEMO.slice() : [];
+const saveScenes = () => store.set('scenes', scenes);
+function sceneSum(a) { const t = a.map(actText); return t.length > 2 ? t.slice(0, 2).join(', ') + ' +' + (t.length - 2) : t.join(', '); }
+function renderScenes() {
+  $('myk').innerHTML = scenes.map((c, i) => `<button type="button" class="mb" data-i="${i}" style="--g:${SCENE_G[i % SCENE_G.length]}" title="${esc(c.actions.map(actText).join(' · '))}">
+    <span class="ic" aria-hidden="true">${esc(c.ic)}</span><div><b>${esc(c.name)}</b><small>${esc(sceneSum(c.actions))}</small></div></button>`).join('')
+    + `<button type="button" class="mb add" id="myAdd"><span class="ic" aria-hidden="true">＋</span>${scenes.length ? 'Ще кнопка' : 'Своя кнопка'}</button>`;
+  $('myHint').textContent = scenes.length ? 'притримайте, щоб змінити' : 'кілька дій одним дотиком';
+  $('myAdd').onclick = () => openScene(-1);
+  $('myk').querySelectorAll('.mb[data-i]').forEach(b => holdOrTap(b, () => { const c = scenes[+b.dataset.i]; act(c.ic + ' ' + c.name, c.actions, b); toast(c.ic + ' ' + c.name); },
+    () => openScene(+b.dataset.i)));
+}
+// tap runs the scene; holding 0.55 s (a green line fills along the bottom) opens it for editing
+function holdOrTap(b, tap, hold) {
+  let t0 = 0, raf = 0, held = false, x0 = 0, y0 = 0;
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; b.style.setProperty('--h', 0); };
+  const step = () => { const k = (performance.now() - t0) / 550; b.style.setProperty('--h', Math.min(1, k));
+    if (k >= 1) { held = true; stop(); if (navigator.vibrate) try { navigator.vibrate(20); } catch (e) {} hold(); } else raf = requestAnimationFrame(step); };
+  b.addEventListener('pointerdown', e => { held = false; t0 = performance.now(); x0 = e.clientX; y0 = e.clientY; raf = requestAnimationFrame(step); });
+  b.addEventListener('pointermove', e => { if (raf && Math.hypot(e.clientX - x0, e.clientY - y0) > 12) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('click', e => { if (held) { held = false; e.preventDefault(); return; } tap(); });
+}
+function paintIcons() {
+  $('fIcons').innerHTML = ICONS.map(c => `<button type="button" class="${c === fIc ? 'y' : ''}" aria-label="${c}">${c}</button>`).join('');
+  $('fIcons').querySelectorAll('button').forEach(b => b.onclick = () => { fIc = b.textContent; paintIcons(); });
+}
+function openScene(i) {
+  const c = i >= 0 ? scenes[i] : { ic: ICONS[scenes.length % ICONS.length], name: '', actions: [{ do: 'wake' }, { do: 'brightness', level: '60' }, { do: 'open', app: 'ua.nebo.vikno' }] };
+  openSheet({ name: c.name, time: '12:00', days: '1111111', actions: c.actions });
+  editing = null; sceneEdit = i; fIc = c.ic; paintIcons(); sheetMode(true);
+  $('sheetTitle').textContent = i >= 0 ? 'Змінити кнопку' : 'Нова кнопка';
+  if (i < 0) setTimeout(() => $('fName').focus(), 50);
+}
+function saveScene() {
+  const actions = [];
+  if ($('cWake').checked) actions.push({ do: 'wake' });
+  if ($('cBright').checked) actions.push({ do: 'brightness', level: String($('fBright').value) });
+  if ($('cVol').checked) actions.push({ do: 'volume', level: +$('fVol').value });
+  if ($('cOpen').checked) actions.push({ do: 'open', app: $('fApp').value });
+  if ($('cSay').checked && $('fSay').value.trim()) actions.push({ do: 'say', text: $('fSay').value.trim() });
+  if ($('cShow').checked && $('fShow').value.trim()) actions.push({ do: 'show', text: $('fShow').value.trim() });
+  if (sceneEdit >= 0) (scenes[sceneEdit].actions || []).forEach(a => { if (!['wake', 'brightness', 'volume', 'open', 'say', 'show'].includes(a.do)) actions.push(a); });
+  const name = $('fName').value.trim();
+  if (!name) { $('fErr').textContent = 'Дайте кнопці назву'; return $('fName').focus(); }
+  if (!actions.length) return $('fErr').textContent = 'Позначте, що зробити';
+  if (scenes.some((c, j) => j !== sceneEdit && c.name.toLowerCase() === name.toLowerCase())) return $('fErr').textContent = 'Кнопка з такою назвою вже є';
+  const c = { ic: fIc, name, actions };
+  if (sceneEdit >= 0) scenes[sceneEdit] = c; else { if (scenes.length >= 12) return $('fErr').textContent = 'Не більше 12 кнопок'; scenes.push(c); }
+  saveScenes(); renderScenes(); $('sheet').hidden = true; toast((sceneEdit >= 0 ? 'Змінено: ' : 'Нова кнопка: ') + fIc + ' ' + name);
+}
+$('fDel').onclick = () => {
+  if (sceneEdit < 0) return;
+  const i = sceneEdit, c = scenes.splice(i, 1)[0]; saveScenes(); renderScenes(); $('sheet').hidden = true;
+  const d = document.createElement('div'); d.className = 'toast'; d.innerHTML = 'Видалено «' + esc(c.name) + '»<button class="undo">Повернути</button>';
+  d.querySelector('.undo').onclick = () => { scenes.splice(Math.min(i, scenes.length), 0, c); saveScenes(); renderScenes(); d.remove(); };
+  document.body.appendChild(d); setTimeout(() => d.remove(), 5000);
 };
 
 // ---------- «Готові плани»: a tap opens the editor already filled in — change the time and save ----------
@@ -931,8 +1033,6 @@ function renderTpls() {
     if (mine) openSheet(mine); else openSheet(JSON.parse(JSON.stringify(t.p)), t); });
 }
 // ---------- «Швидко»: buttons that act on the tablet right now (through the same Runner as Claude's commands) ----------
-const store = { get: (k, d) => { try { const v = localStorage.getItem('pult.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set: (k, v) => { try { localStorage.setItem('pult.' + k, JSON.stringify(v)); } catch (e) {} } };
 function act(title, actions, btn) {
   if (!P.runNow) return toast('Оновіть Пульт, щоб кнопки запрацювали');
   P.runNow(JSON.stringify({ actions }), title);
@@ -980,6 +1080,8 @@ paintTorch(); paintQuickNote(); setInterval(() => { paintTorch(); paintQuickNote
 if (qs.get('torch')) { torchUntil = Date.now() + 27 * 60000; paintTorch(); }
 
 const v = P.version(); if (v) $('ver').textContent = 'Версія ' + v + ' · Лабораторія Claude';
+renderScenes();
+if (qs.get('scene')) openScene(qs.get('scene') === 'new' ? -1 : +qs.get('scene'));
 render(); setInterval(render, 1500);
 if (qs.get('edit')) openSheet(qs.get('edit') === 'new' ? null : JSON.parse(P.plans())[0]);
 if (qs.get('tpl')) { const t = TPLS[+qs.get('tpl') || 0]; openSheet(JSON.parse(JSON.stringify(t.p)), t); }
