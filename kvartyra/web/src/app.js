@@ -1588,9 +1588,15 @@ $('paintbar').querySelectorAll('[data-pt]').forEach(b => b.addEventListener('cli
 // kv.paintVars.<layout> = [{ id, n (number), t (saved, ms), set (a whole paintSet) }]; a tap on a card puts that scheme on the flat,
 // the scheme that was there before can be brought back once («Як було»). Test: ?painton=1&ptab=vars&pvars=[…]
 const VARS_KEY = 'paintVars.' + LAYOUT, VARS_MAX = 8;
+// A variant may carry its own name (v.name, up to 28 letters); without one it is «Варіант N». Renaming: ✎ on a card, a tap on the card
+// that is already on the flat, or right after «Зберегти» — a row with a text field and ready names to tap. Test: &ren=<index>
+const NAME_MAX = 28, cleanName = t => typeof t === 'string' ? t.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX) : '';
+const escH = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const vname = v => escH(v.name || 'Варіант ' + v.n);
+let renaming = null; // id of the variant whose name is being edited
 let paintVars = store.get(VARS_KEY, []);
 if (Q.get('pvars')) { try { paintVars = JSON.parse(Q.get('pvars')); } catch (e) { paintVars = []; } }
-paintVars = (Array.isArray(paintVars) ? paintVars : []).filter(v => v && v.set).map((v, i) => ({ id: v.id || 'v' + i, n: v.n || i + 1, t: +v.t || Date.now(), set: normPaint(v.set) })).slice(0, VARS_MAX);
+paintVars = (Array.isArray(paintVars) ? paintVars : []).filter(v => v && v.set).map((v, i) => ({ id: v.id || 'v' + i, n: v.n || i + 1, t: +v.t || Date.now(), name: cleanName(v.name), set: normPaint(v.set) })).slice(0, VARS_MAX);
 let varsUndo = null, varsMsg = null;
 const paintKey = ps => JSON.stringify([ps.walls, ps.floors, ps.ceil, ps.acc, ps.pat || {}].map(o => Array.isArray(o) ? o : Object.keys(o).sort().map(k => [k, o[k]])));
 const saveVars = () => store.set(VARS_KEY, paintVars);
@@ -1626,32 +1632,66 @@ function varSummary(ps) { // a few words: the main colours and the floor of the 
   const parts = [cols.slice(0, 3).join(', ') + (cols.length > 3 ? ` +${cols.length - 3}` : ''), fl].filter(Boolean);
   return parts.join(' · ') || 'як у стилі';
 }
+function nameIdeas(v) { // ready names: the main colour of the walls first, then moods; the ones already taken go last
+  const ps = v.set, cnt = {};
+  for (const r of P.rooms) { const c = ps.walls[r.name]; if (typeof c === 'number' && r.name !== 'Балкон') cnt[c] = (cnt[c] || 0) + r.rects.reduce((a, q) => a + (q[2] - q[0]) * (q[3] - q[1]), 0); }
+  const main = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0], mn = main != null ? paintName(+main) : null;
+  const out = [];
+  if (mn && mn !== 'Свій') out.push(mn[0].toUpperCase() + mn.slice(1));
+  if (ps.pat && Object.keys(ps.pat).length) out.push('Зі шпалерами');
+  if (ps.acc.length) out.push('З акцентом');
+  out.push('Світлий', 'Теплий', 'Затишний', 'Контрастний', 'Спокійний', 'Скандинавський', 'Мінімалізм', 'Економний', 'Мрія');
+  const taken = new Set(paintVars.filter(u => u !== v).map(u => u.name));
+  const uniq = [...new Set(out)].filter(n => n !== v.name);
+  return uniq.filter(n => !taken.has(n)).concat(uniq.filter(n => taken.has(n)));
+}
+function setVarName(v, t) { const n = cleanName(t); v.name = n; saveVars(); renaming = null; cmpShow();
+  varsMsg = n ? `Назва збережена: <b>${escH(n)}</b>` : `Повернуто назву <b>Варіант ${v.n}</b>`; varsBar(); }
 const fmtDay = t => { const d = new Date(t); return d.getDate() + ' ' + ['січ', 'лют', 'бер', 'квіт', 'трав', 'черв', 'лип', 'серп', 'вер', 'жовт', 'лист', 'груд'][d.getMonth()]; };
 function useScheme(ps) { paintSet = normPaint(JSON.parse(JSON.stringify(ps))); savePaint(); rebuildPaintTex(); applyFloors(); }
 function varsBar() {
   const cur = paintKey(paintSet), active = paintVars.find(v => paintKey(v.set) === cur), full = paintVars.length >= VARS_MAX;
   const rt = v => cmp && cmp.id === v.id;
-  const card = v => `<button class="card vcard${active === v ? ' on' : ''}${rt(v) ? ' onb' : ''}" data-v="${v.id}">${miniPlan(v.set)}
-    <b>Варіант ${v.n}${active === v ? ` <small>${cmp ? 'ліворуч' : 'зараз'}</small>` : rt(v) ? ' <small class="r">праворуч</small>' : ''}<span class="x" data-del="${v.id}">×</span></b><span>${varSummary(v.set)}</span><span class="dim">${fmtDay(v.t)}</span></button>`;
+  const card = v => `<button class="card vcard${active === v ? ' on' : ''}${rt(v) ? ' onb' : ''}" data-v="${v.id}">${miniPlan(v.set)}${active === v ? `<small class="tag">${cmp ? 'ліворуч' : 'зараз'}</small>` : rt(v) ? '<small class="tag r">праворуч</small>' : ''}
+    <b><span class="nm">${vname(v)}</span><span class="ed" data-ren="${v.id}" aria-label="Назва">✎</span><span class="x" data-del="${v.id}">×</span></b><span>${varSummary(v.set)}</span><span class="dim">${fmtDay(v.t)}</span></button>`;
   $('paintSw').innerHTML = (active ? '' : `<button class="card vcard vnew${full ? ' off' : ''}" id="varSave">${miniPlan(paintSet)}<b>＋ Зберегти</b><span>${full ? 'місця немає — видаліть один' : 'поточні кольори'}</span></button>`) + paintVars.map(card).join('');
   $('paintSw').querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', e => {
     const v = paintVars.find(u => u.id === b.dataset.v); if (!v) return;
-    if (e.target.dataset.del) { paintVars = paintVars.filter(u => u !== v); saveVars(); if (cmp && cmp.id === v.id) cmpEnd(); varsMsg = `«Варіант ${v.n}» видалено`; varsBar(); return; }
-    if (v === active) return;
-    if (cmp) { cmpRight(v); varsMsg = `Праворуч тепер <b>Варіант ${v.n}</b> — тягніть повзунок, щоб порівняти`; varsBar(); return; }
+    if (e.target.dataset.del) { paintVars = paintVars.filter(u => u !== v); saveVars(); if (cmp && cmp.id === v.id) cmpEnd(); if (renaming === v.id) renaming = null; varsMsg = `«${vname(v)}» видалено`; varsBar(); return; }
+    if (e.target.dataset.ren || v === active) { renaming = renaming === v.id && e.target.dataset.ren ? null : v.id; varsBar(); return; }
+    if (cmp) { cmpRight(v); varsMsg = `Праворуч тепер <b>${vname(v)}</b> — тягніть повзунок, щоб порівняти`; varsBar(); return; }
     if (!paintVars.some(u => paintKey(u.set) === cur)) varsUndo = JSON.parse(JSON.stringify(paintSet)); // unsaved scheme — keep it for «Як було»
-    useScheme(v.set); varsMsg = `<b>Варіант ${v.n}</b> на квартирі — торкайтесь карток по черзі, щоб порівняти`; varsBar();
+    renaming = null; useScheme(v.set); varsMsg = `<b>${vname(v)}</b> на квартирі — торкайтесь карток по черзі, щоб порівняти`; varsBar();
   }));
   const sv = $('varSave'); if (sv) sv.addEventListener('click', () => {
     if (full) return;
     const n = paintVars.reduce((m, v) => Math.max(m, v.n), 0) + 1;
-    paintVars.push({ id: 'v' + Date.now().toString(36), n, t: Date.now(), set: JSON.parse(JSON.stringify(paintSet)) }); saveVars();
-    varsUndo = null; varsMsg = `Збережено як <b>Варіант ${n}</b> — тепер змінюйте кольори, а цей лишиться`; varsBar();
+    const id = 'v' + Date.now().toString(36);
+    paintVars.push({ id, n, t: Date.now(), name: '', set: JSON.parse(JSON.stringify(paintSet)) }); saveVars(); renaming = id;
+    varsUndo = null; varsMsg = `Збережено як <b>Варіант ${n}</b> — дайте йому назву нижче або просто змінюйте кольори далі`; varsBar();
   });
+  const rv = renaming && paintVars.find(v => v.id === renaming);
+  if (!rv) renaming = null;
+  if (rv) { // the naming row instead of the usual buttons
+    $('paintRooms').innerHTML = `<span class="plbl">Назва:</span><input id="varName" class="vin" maxlength="${NAME_MAX}" placeholder="Варіант ${rv.n}" value="${escH(rv.name || '')}" enterkeyhint="done" autocomplete="off">`
+      + `<button class="rc hot" id="varNameOk">✓ Готово</button>` + (rv.name ? `<button class="rc" id="varNameClr">Без назви</button>` : '')
+      + `<button class="rc" id="varNameNo">Скасувати</button><span class="plbl">або торкніться:</span>`
+      + nameIdeas(rv).map(n => `<button class="rc sug" data-sug="${escH(n)}">${escH(n)}</button>`).join('');
+    const inp = $('varName'), ok = () => setVarName(rv, inp.value);
+    $('varNameOk').addEventListener('click', ok);
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } else if (e.key === 'Escape') { renaming = null; varsBar(); } });
+    $('varNameNo').addEventListener('click', () => { renaming = null; varsBar(); });
+    if ($('varNameClr')) $('varNameClr').addEventListener('click', () => setVarName(rv, ''));
+    $('paintRooms').querySelectorAll('[data-sug]').forEach(b => b.addEventListener('click', () => setVarName(rv, b.dataset.sug)));
+    if (cmp) cmpShow();
+    $('paintMsg').innerHTML = varsMsg || `Як назвати <b>${vname(rv)}</b>? Напишіть свою назву або торкніться готової`;
+    varsMsg = null; return;
+  }
   const chips = [];
   if (varsUndo && paintKey(varsUndo) !== cur) chips.push('<button class="rc" id="varUndo">↩ Як було (незбережене)</button>');
   if (cmp) chips.push('<button class="rc" id="cmpSwap">⇄ Поміняти сторони</button>', '<button class="rc" id="cmpOff">✕ Закрити порівняння</button>');
   else if (paintVars.some(v => paintKey(v.set) !== cur)) chips.push('<button class="rc hot" id="cmpOn">⇆ Порівняти поруч</button>');
+  if (active) chips.push('<button class="rc" id="varRen">✎ Назва</button>');
   if (active && !cmp) chips.push(`<button class="rc" id="varNew">＋ Новий варіант з цього</button>`);
   chips.push(`<span class="rnote">${paintVars.length} з ${VARS_MAX} · кожне планування має свої варіанти</span>`);
   $('paintRooms').innerHTML = chips.join('');
@@ -1665,9 +1705,10 @@ function varsBar() {
     if (!lv) varsUndo = left;
     useScheme(cmp.set); cmpRight(lv || { id: 'cur', set: left }); varsBar(); });
   if (cmp) cmpShow();
+  if ($('varRen')) $('varRen').addEventListener('click', () => { renaming = active.id; varsBar(); });
   if ($('varNew')) $('varNew').addEventListener('click', () => { paintTab = 'walls'; paintLast = null; varsMsg = null; paintBar(); });
   const [cl, cr] = cmp ? cmpLabels() : [];
-  $('paintMsg').innerHTML = varsMsg || (cmp ? `Ліворуч — <b>${cl}</b>, праворуч — <b>${cr}</b>. Тягніть повзунок; інша картка — стане праворуч` : paintVars.length ? (active ? `На квартирі — <b>Варіант ${active.n}</b>. Змініть щось у «Стінах» чи «Підлозі» — і збережіть як новий` : 'Поточні кольори ще не збережені — «Зберегти», щоб не загубити')
+  $('paintMsg').innerHTML = varsMsg || (cmp ? `Ліворуч — <b>${cl}</b>, праворуч — <b>${cr}</b>. Тягніть повзунок; інша картка — стане праворуч` : paintVars.length ? (active ? `На квартирі — <b>${vname(active)}</b>. Змініть щось у «Стінах» чи «Підлозі» — і збережіть як новий` : 'Поточні кольори ще не збережені — «Зберегти», щоб не загубити')
     : 'Збережіть кілька варіантів ремонту й перемикайте їх одним дотиком');
   varsMsg = null;
 }
@@ -1690,7 +1731,7 @@ function cmpRight(v) {
 function cmpEnd() { if (!cmp) return; cmp = null; cmpShow(); invalidate(); }
 function cmpLabels() {
   const cur = paintKey(paintSet), L = paintVars.find(v => paintKey(v.set) === cur), R = cmp && paintVars.find(v => v.id === cmp.id);
-  return [L ? 'Варіант ' + L.n : 'Незбережене', R ? 'Варіант ' + R.n : 'Незбережене'];
+  return [L ? L.name || 'Варіант ' + L.n : 'Незбережене', R ? R.name || 'Варіант ' + R.n : 'Незбережене'];
 }
 function cmpShow() {
   const el = $('cmp'); el.hidden = !cmp; document.body.classList.toggle('comparing', !!cmp); if (!cmp) return;
@@ -1882,7 +1923,8 @@ addEventListener('resize', resize);
 
 /* ================= loop ================= */
 setMode(mode); applyLight(); applyFinish(); renderDiary(); rebuildTape(); if (Q.get('tapeon')) setTape(true); if (Q.get('painton')) { if (Q.get('ptab')) paintTab = Q.get('ptab'); setPaint(true);
-  if (Q.get('cmp') != null && paintTab === 'vars' && paintVars[+Q.get('cmp')]) { cmpRight(paintVars[+Q.get('cmp')]); if (Q.get('split')) { cmp.split = +Q.get('split'); cmpShow(); } varsBar(); } }
+  if (Q.get('cmp') != null && paintTab === 'vars' && paintVars[+Q.get('cmp')]) { cmpRight(paintVars[+Q.get('cmp')]); if (Q.get('split')) { cmp.split = +Q.get('split'); cmpShow(); } varsBar(); }
+  if (Q.get('ren') != null && paintTab === 'vars' && paintVars[+Q.get('ren')]) { renaming = paintVars[+Q.get('ren')].id; varsBar(); } }
 if (LAYOUT === 'closet') document.querySelector('.title p').textContent = '77,3 м² · дві кімнати · з гардеробною';
 if (Q.get('dist')) orbit.dist = +Q.get('dist');
 let last = performance.now(), streak = 0, ema = 16, tuneN = 0;
