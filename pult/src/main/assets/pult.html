@@ -298,15 +298,33 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .bell small{font-size:10.5px;color:var(--dim)}
 .bell[aria-pressed=true]{filter:none;opacity:1;background:rgba(255,200,90,.16);border-color:rgba(255,200,90,.45)}
 .bell[aria-pressed=true] small{color:#ffd27a;font-weight:700}
-.tm-ch{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-top:8px}
-@media (max-width:520px){.tm-ch{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.tm-ch{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin-top:8px}
+@media (max-width:520px){.tm-ch{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.tm-ch button.at{grid-column:span 2}
+.tm-ch button.at{background:rgba(255,200,90,.1);border-color:rgba(255,200,90,.35);color:#ffe2a8}
+.tm-ch button.at[aria-expanded=true]{background:rgba(255,200,90,.22);box-shadow:0 0 0 2px rgba(255,200,90,.25)}
+.tm-at{margin-top:8px;padding:12px;border-radius:14px;background:var(--panel2);border:1px solid rgba(255,200,90,.3);animation:in .3s}
+.tm-at[hidden]{display:none}
+.tm-at .big{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.tm-at .big b{font:800 40px/1 var(--f);letter-spacing:-.02em;color:#ffe2a8;font-variant-numeric:tabular-nums}
+.tm-at .big span{color:var(--dim);font-size:13px}
+.tm-at .big span em{font-style:normal;color:#ffd27a;font-weight:700}
+.tm-st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.tm-st button,.tm-q button{border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.04);padding:9px 2px;font:700 14px/1 var(--f);font-variant-numeric:tabular-nums;color:var(--fg);transition:transform .12s}
+.tm-st button:active,.tm-q button:active{transform:scale(.93)}
+.tm-q{display:flex;gap:6px;margin-top:8px;overflow-x:auto;scrollbar-width:none}
+.tm-q button{flex:none;padding:8px 12px;font-weight:600;font-size:13px;color:var(--dim)}
+.tm-q button.y{color:#ffe2a8;border-color:rgba(255,200,90,.45);background:rgba(255,200,90,.12)}
+.tm-go{display:flex;gap:8px;margin-top:10px}
+.tm-go button{flex:1;border:0;border-radius:12px;padding:12px;font:700 15px var(--f);background:#ffc85a;color:#2a1c00}
+.tm-go button.no{flex:none;background:rgba(255,255,255,.06);color:var(--dim);border:1px solid var(--line)}
 .tm-ch button{border:1px solid var(--line);border-radius:12px;background:var(--panel2);padding:8px 2px 7px;font:800 17px/1 var(--f);font-variant-numeric:tabular-nums;transition:transform .12s,background .2s}
 .tm-ch button small{display:block;margin-top:3px;font:400 10.5px var(--f);color:var(--dim)}
 .tm-ch button:active{transform:scale(.92)}
 .tm-ch button.ping{animation:ping .5s;background:rgba(47,211,154,.18)}
 .tm-list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .tm-list:empty{display:none}
-.tmr{--p:0;position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto auto;gap:4px 12px;align-items:center;padding:8px 8px 8px 10px;border-radius:14px;background:var(--panel2);border:1px solid rgba(255,200,90,.28);animation:in .35s}
+.tmr{--p:0;position:relative;display:grid;grid-template-columns:44px minmax(0,1fr) auto auto auto;gap:4px 12px;align-items:center;padding:8px 8px 8px 10px;border-radius:14px;background:var(--panel2);border:1px solid rgba(255,200,90,.28);animation:in .35s}
 .tmr .rg{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:17px;background:conic-gradient(#ffc85a calc(var(--p)*1turn),rgba(255,255,255,.08) 0);-webkit-mask:radial-gradient(circle,#000 13px,transparent 14px,transparent 15px,#000 16px);mask:radial-gradient(circle,#000 13px,transparent 14px,transparent 15px,#000 16px)}
 .tmr .rg i{font-style:normal}
 .tmr b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -315,6 +333,10 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .tmr.soon .cd{color:var(--accent)}
 .tmr.done{border-color:rgba(47,211,154,.4)}
 .tmr.done .cd{color:var(--ok);font-size:15px}
+.tmr .sn{height:34px;border-radius:10px;border:1px solid rgba(255,200,90,.35);background:rgba(255,200,90,.08);color:#ffd27a;font:700 12.5px var(--f);padding:0 9px;white-space:nowrap}
+.tmr.done .sn{background:#ffc85a;color:#2a1c00;border-color:transparent;animation:ping 1.6s infinite}
+.tmr.fired{opacity:.92}
+@media (max-width:520px){.tmr{gap:4px 8px;grid-template-columns:40px minmax(0,1fr) auto auto auto}.tmr .cd{font-size:19px}.tmr .sn{padding:0 6px}.tmr .x{width:30px}}
 .tmr .x{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--dim);font-size:18px;padding:0}
 .qnote{margin:10px 2px 0;color:var(--dim);font-size:12.5px}
 .qnote.warn{color:var(--warn)}
@@ -360,6 +382,12 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
       <div class="tm-in"><input type="text" id="tmText" maxlength="60" placeholder="Про що? Наприклад, вимкнути духовку" aria-label="Про що нагадати">
         <button type="button" class="bell" id="tmBell" aria-pressed="false" title="Дзвонити будильником 20 с">🔔<small>дзвін</small></button></div>
       <div class="tm-ch" id="tmCh"></div>
+      <div class="tm-at" id="tmAt" hidden>
+        <div class="big"><b id="tmAtT">18:30</b><span id="tmAtS">сьогодні · через 2 год</span></div>
+        <div class="tm-st"><button type="button" data-d="-60">−1 год</button><button type="button" data-d="-5">−5 хв</button><button type="button" data-d="5">+5 хв</button><button type="button" data-d="60">+1 год</button></div>
+        <div class="tm-q" id="tmQ"></div>
+        <div class="tm-go"><button type="button" class="no" id="tmAtNo">Сховати</button><button type="button" id="tmAtGo">⏰ Нагадати о 18:30</button></div>
+      </div>
       <div class="tm-list" id="tmList"></div>
       <div class="myh"><h4>Мої кнопки</h4><span id="myHint">притримайте кнопку, щоб змінити</span></div>
       <div class="myk" id="myk"></div>
@@ -1111,7 +1139,8 @@ if (qs.get('torch')) { torchUntil = Date.now() + 27 * 60000; paintTorch(); }
 // ---------- «Нагадай через»: a one-time plan N minutes from now (the service fires it even offline) ----------
 const TM_PRE = '⏲ ', TM_M = [5, 10, 15, 20, 30, 45, 60, 120];
 let tmBell = store.get('tmBell', false), tmList = [];
-$('tmCh').innerHTML = TM_M.map(m => `<button type="button" data-m="${m}">${m < 60 ? m : m / 60}<small>${m < 60 ? 'хв' : 'год'}</small></button>`).join('');
+$('tmCh').innerHTML = TM_M.map(m => `<button type="button" data-m="${m}">${m < 60 ? m : m / 60}<small>${m < 60 ? 'хв' : 'год'}</small></button>`).join('')
+  + '<button type="button" class="at" id="tmAtB" aria-expanded="false" aria-controls="tmAt">⏰<small>о котрій годині</small></button>';
 const paintBell = () => $('tmBell').setAttribute('aria-pressed', tmBell ? 'true' : 'false');
 $('tmBell').onclick = () => { tmBell = !tmBell; store.set('tmBell', tmBell); paintBell(); toast(tmBell ? '🔔 Нагадування ще й дзвонитиме 20 с' : 'Нагадування лише скаже й покаже'); };
 paintBell();
@@ -1119,38 +1148,87 @@ const z2 = n => String(n).padStart(2, '0');
 const tmAt = p => { const [y, mo, d] = p.date.split('-').map(Number), [h, m] = p.time.split(':').map(Number); return new Date(y, mo - 1, d, h, m).getTime(); };
 function tmFrom(list) { return list.filter(p => String(p.name).startsWith(TM_PRE) && p.date && /^\d\d:\d\d$/.test(p.time || '')); }
 function addTimer(min, btn) {
-  if (!P.addPlan) return toast('Оновіть Пульт, щоб нагадування запрацювали');
-  const text = $('tmText').value.trim() || 'Час минув!';
   // round to the nearest whole minute: the schedule counts in minutes
-  const t = new Date(Math.round((Date.now() + min * 60000) / 60000) * 60000), time = z2(t.getHours()) + ':' + z2(t.getMinutes());
+  addTimerAt(new Date(Math.round((Date.now() + min * 60000) / 60000) * 60000), btn);
+}
+function addTimerAt(t, btn, keep) {
+  if (!P.addPlan) return toast('Оновіть Пульт, щоб нагадування запрацювали');
+  const text = keep ? keep.text : $('tmText').value.trim() || 'Час минув!', bell = keep ? keep.bell : tmBell;
+  const time = z2(t.getHours()) + ':' + z2(t.getMinutes());
   let have = []; try { have = JSON.parse(P.plans()).map(x => String(x.name).toLowerCase()); } catch (e) {}
   let name = (TM_PRE + text.slice(0, 28) + ' · ' + time).slice(0, 40), k = 2;
   while (have.includes(name.toLowerCase())) name = (TM_PRE + text.slice(0, 24) + ' · ' + time + ' ' + k++).slice(0, 40);
   const actions = [{ do: 'wake' }, { do: 'show', text: '⏲ ' + text }, { do: 'say', text: text === 'Час минув!' ? 'Час минув!' : 'Нагадую: ' + text }];
-  if (tmBell) actions.push({ do: 'find', seconds: 20, text: '⏲ ' + text });
+  if (bell) actions.push({ do: 'find', seconds: 20, text: '⏲ ' + text });
   const line = String(P.addPlan(JSON.stringify({ name, time, days: '1111111', date: isoDay(t), actions })));
   if (line.startsWith('✗')) return toast(line.slice(2));
   if (btn) { btn.classList.remove('ping'); void btn.offsetWidth; btn.classList.add('ping'); }
   store.set('tmStart.' + name, Date.now());
-  $('tmText').value = ''; renderPlans(true); renderTimers(true);
-  toast('⏲ Нагадаю о ' + time + (text !== 'Час минув!' ? ': ' + text : ''));
+  if (!keep) $('tmText').value = '';
+  renderPlans(true); renderTimers(true);
+  if (!keep) toast('⏲ Нагадаю ' + (isoDay(t) !== isoDay(new Date()) ? 'завтра ' : '') + 'о ' + time + (text !== 'Час минув!' ? ': ' + text : ''));
+  return name;
 }
-$('tmCh').querySelectorAll('button').forEach(b => b.onclick = () => addTimer(+b.dataset.m, b));
+const tmTextOf = p => { const s = (p.actions || []).find(a => a.do === 'show'); return s ? String(s.text).replace(/^⏲ /, '') : p.name.slice(TM_PRE.length).replace(/ · \d\d:\d\d( \d+)?$/, ''); };
+// «ще 5 хв»: move the reminder (even one that has just fired) to 5 minutes from now / from its time
+function snooze(p) {
+  const base = Math.max(Date.now(), tmAt(p)), t = new Date(Math.ceil((base + 5 * 60000) / 60000) * 60000);
+  const keep = { text: tmTextOf(p), bell: (p.actions || []).some(a => a.do === 'find') }, st = store.get('tmStart.' + p.name, 0);
+  P.removePlan(p.name); try { localStorage.removeItem('pult.tmStart.' + p.name); } catch (e) {}
+  const nm = addTimerAt(t, null, keep);
+  if (nm && st && tmAt(p) > Date.now()) store.set('tmStart.' + nm, st); // still counting → keep the ring growing
+  if (nm) toast('⏲ Ще 5 хв — нагадаю о ' + z2(t.getHours()) + ':' + z2(t.getMinutes()));
+}
+
+// ---------- «о котрій»: pick a clock time (within the next 24 h) ----------
+let atT = 0;
+const atMin = () => Math.ceil((Date.now() + 60000) / 60000) * 60000;
+function atNorm(t) { // keep in (now, now + 24 h): a time already past today means tomorrow
+  const lo = atMin(); while (t < lo) t += 864e5; while (t >= lo + 864e5) t -= 864e5; return t; }
+function atLeft(ms) { const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? h + ' год' + (m % 60 ? ' ' + m % 60 + ' хв' : '') : m + ' хв'; }
+const TM_Q = [['07:00', '☀️'], ['08:00', ''], ['12:00', '🍲'], ['14:00', ''], ['18:00', ''], ['19:00', '🍽'], ['21:00', '🌙'], ['22:00', '']];
+function paintAt() {
+  const d = new Date(atT), tm = z2(d.getHours()) + ':' + z2(d.getMinutes()), tom = isoDay(d) !== isoDay(new Date());
+  $('tmAtT').textContent = tm;
+  $('tmAtS').innerHTML = (tom ? '<em>завтра</em>' : 'сьогодні') + ' · через ' + atLeft(atT - Date.now());
+  $('tmAtGo').textContent = '⏰ Нагадати ' + (tom ? 'завтра ' : '') + 'о ' + tm;
+  $('tmQ').querySelectorAll('button').forEach(b => b.classList.toggle('y', b.dataset.t === tm));
+}
+function atSet(h, m) { const n = new Date(); atT = atNorm(new Date(n.getFullYear(), n.getMonth(), n.getDate(), h, m).getTime()); paintAt(); }
+$('tmQ').innerHTML = TM_Q.map(([t, ic]) => `<button type="button" data-t="${t}">${ic ? ic + ' ' : ''}${t}</button>`).join('');
+$('tmQ').querySelectorAll('button').forEach(b => b.onclick = () => { const [h, m] = b.dataset.t.split(':').map(Number); atSet(h, m); });
+document.querySelectorAll('.tm-st button').forEach(b => b.onclick = () => {
+  const d = +b.dataset.d, x = new Date(atT); let m = x.getHours() * 60 + x.getMinutes() + d;
+  if (Math.abs(d) === 5) m = Math.round(m / 5) * 5; // snap to 5 min
+  atSet(Math.floor(((m % 1440) + 1440) % 1440 / 60), ((m % 60) + 60) % 60);
+});
+function openAt(open) {
+  $('tmAt').hidden = !open; $('tmAtB').setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) { const n = new Date(Date.now() + 60 * 60000); atSet(n.getHours() + (n.getMinutes() > 30 ? 1 : 0), n.getMinutes() > 30 ? 0 : 30); }
+}
+$('tmAtB').onclick = () => openAt($('tmAt').hidden);
+$('tmAtNo').onclick = () => openAt(false);
+$('tmAtGo').onclick = () => { atT = atNorm(atT); if (addTimerAt(new Date(atT), $('tmAtB'))) openAt(false); };
+setInterval(() => { if (!$('tmAt').hidden) { atT = atNorm(atT); paintAt(); } }, 15000);
+$('tmCh').querySelectorAll('button[data-m]').forEach(b => b.onclick = () => addTimer(+b.dataset.m, b));
 $('tmText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addTimer(10, $('tmCh').querySelector('[data-m="10"]')); } };
 let tmKey = '';
 function renderTimers(force) {
   let all = []; try { all = JSON.parse(P.plans ? P.plans() : '[]'); } catch (e) {}
   const nowT = Date.now(), mine = tmFrom(all);
   // tidy up: fired (switched off by the service) or long past → leave only the journal entry
-  mine.filter(p => (!p.on && p.last) || tmAt(p) < nowT - 15 * 60000).forEach(p => { P.removePlan(p.name); try { localStorage.removeItem('pult.tmStart.' + p.name); } catch (e) {} });
-  tmList = mine.filter(p => p.on && tmAt(p) >= nowT - 15 * 60000).sort((a, b) => tmAt(a) - tmAt(b));
-  const key = tmList.map(p => p.name).join('|');
+  // (a fired one stays 10 min more, so it can be pushed «ще 5 хв»)
+  mine.filter(p => (!p.on && p.last && tmAt(p) < nowT - 10 * 60000) || tmAt(p) < nowT - 15 * 60000).forEach(p => { P.removePlan(p.name); try { localStorage.removeItem('pult.tmStart.' + p.name); } catch (e) {} });
+  tmList = mine.filter(p => tmAt(p) >= nowT - 15 * 60000 && (p.on || (p.last && tmAt(p) >= nowT - 10 * 60000))).sort((a, b) => tmAt(a) - tmAt(b));
+  const key = tmList.map(p => p.name + (p.on ? '' : '✓')).join('|');
   if (force || key !== tmKey) {
     tmKey = key;
     $('tmList').innerHTML = tmList.map((p, i) => { const nm = p.name.slice(TM_PRE.length).replace(/ · \d\d:\d\d( \d+)?$/, '');
       const bell = (p.actions || []).some(a => a.do === 'find');
-      return `<div class="tmr" data-i="${i}"><div class="rg"><i>${bell ? '🔔' : '⏲'}</i></div><div><b>${esc(nm)}</b><small>о ${esc(p.time)}${bell ? ' · з дзвоном' : ''}</small></div>
-        <div class="cd"></div><button type="button" class="x" aria-label="Скасувати" title="Скасувати">×</button></div>`; }).join('');
+      const tom = p.date !== isoDay(new Date()) ? 'завтра ' : '';
+      return `<div class="tmr${p.on ? '' : ' fired'}" data-i="${i}"><div class="rg"><i>${bell ? '🔔' : '⏲'}</i></div><div><b>${esc(nm)}</b><small>${tom}о ${esc(p.time)}${bell ? ' · з дзвоном' : ''}</small></div>
+        <div class="cd"></div><button type="button" class="sn" title="Відкласти на 5 хвилин">+5 хв</button><button type="button" class="x" aria-label="Скасувати" title="Скасувати">×</button></div>`; }).join('');
+    $('tmList').querySelectorAll('.tmr').forEach(el => el.querySelector('.sn').onclick = () => snooze(tmList[+el.dataset.i]));
     $('tmList').querySelectorAll('.tmr').forEach(el => el.querySelector('.x').onclick = () => {
       const p = tmList[+el.dataset.i]; P.removePlan(p.name); renderPlans(true); renderTimers(true);
       const d = document.createElement('div'); d.className = 'toast'; d.innerHTML = 'Скасовано «' + esc(p.name.slice(TM_PRE.length)) + '»<button class="undo">Повернути</button>';
@@ -1166,13 +1244,18 @@ function tickTimers() {
     const end = tmAt(p), st = store.get('tmStart.' + p.name, p.created || end - 600000), left = end - nowT;
     el.style.setProperty('--p', Math.max(0, Math.min(1, 1 - left / Math.max(60000, end - st))).toFixed(3));
     el.classList.toggle('soon', left > 0 && left < 60000); el.classList.toggle('done', left <= 0);
+    el.querySelector('.sn').textContent = left <= 0 ? 'Ще 5 хв' : '+5 хв';
     const s = Math.max(0, Math.ceil(left / 1000)), h = Math.floor(s / 3600);
-    el.querySelector('.cd').textContent = left <= 0 ? 'зараз ✓' : h ? h + ':' + z2(Math.floor(s / 60) % 60) + ':' + z2(s % 60) : Math.floor(s / 60) + ':' + z2(s % 60);
+    el.querySelector('.cd').textContent = left <= 0 ? (p.on ? 'зараз ✓' : '✓') : h ? h + ':' + z2(Math.floor(s / 60) % 60) + ':' + z2(s % 60) : Math.floor(s / 60) + ':' + z2(s % 60);
   });
 }
 renderTimers(true); setInterval(() => { if (tmList.length) tickTimers(); }, 1000); setInterval(renderTimers, 4000);
 if (qs.get('timer')) { $('tmText').value = 'Вимкнути духовку'; tmBell = true; paintBell(); addTimer(20); store.set('tmStart.' + tmList[0]?.name, Date.now() - 6 * 60000);
   $('tmText').value = 'Забрати прання'; tmBell = false; paintBell(); addTimer(45); renderTimers(true); }
+if (qs.get('timer') === 'done') { const n = new Date(Date.now() - 3 * 60000); P.addPlan(JSON.stringify({ name: TM_PRE + 'Випити ліки · ' + z2(n.getHours()) + ':' + z2(n.getMinutes()),
+  time: z2(n.getHours()) + ':' + z2(n.getMinutes()), date: isoDay(n), actions: [{ do: 'wake' }, { do: 'show', text: '⏲ Випити ліки' }, { do: 'say', text: 'Нагадую: Випити ліки' }] }));
+  const f = fake.plans.find(x => x.name.includes('Випити')); if (f) { f.on = false; f.last = isoDay(n); } renderTimers(true); }
+if (qs.get('at')) { $('tmText').value = 'Зателефонувати мамі'; openAt(true); if (qs.get('at') !== '1') { const [h, m] = qs.get('at').split(':').map(Number); atSet(h, m); } }
 
 const v = P.version(); if (v) $('ver').textContent = 'Версія ' + v + ' · Лабораторія Claude';
 renderScenes();
