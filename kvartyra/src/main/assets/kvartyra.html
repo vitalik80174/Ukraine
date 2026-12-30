@@ -46,6 +46,26 @@ body.night{background:#0e1222}
 .tapebar .ico{width:20px;height:20px;flex:none;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tapebar button{border:1px solid var(--line);background:rgba(255,255,255,.6);border-radius:999px;padding:7px 13px;font:600 12.5px var(--f)}
 .tapebar button.dk{background:var(--fg);color:#fff;border-color:var(--fg)}
+.daybar{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:10px;padding:6px 6px 6px 14px;border-radius:999px;font-size:13.5px;width:min(640px,calc(100vw - 32px));white-space:nowrap;touch-action:none}
+.daybar[hidden]{display:none}
+.daybar .ico{width:22px;height:22px;flex:none;stroke:var(--accent);fill:none;stroke-width:1.8;stroke-linecap:round}
+.daybar .dt{display:flex;flex-direction:column;line-height:1.05;flex:none;min-width:58px}
+.daybar .dt b{font:700 19px var(--f);font-variant-numeric:tabular-nums}
+.daybar .dt b.sun{color:#b8621f}
+.daybar .dt small{font:500 10.5px var(--f);color:var(--dim)}
+.daybar .trk{position:relative;flex:1;height:34px;min-width:120px;cursor:pointer}
+.daybar .sky{position:absolute;left:0;right:0;top:9px;height:8px;border-radius:4px;background:linear-gradient(90deg,#2c3558 0,#2c3558 calc(var(--r) - 4%),#e7a77a var(--r),#9cc6ec calc(var(--r) + 8%),#9cc6ec calc(var(--s) - 8%),#e7a77a var(--s),#2c3558 calc(var(--s) + 4%),#2c3558 100%)}
+.daybar .beam{position:absolute;top:6px;height:14px;border-radius:7px;background:rgba(243,198,35,.55);border:1.5px solid #e0a91a;box-sizing:border-box}
+.daybar .trk u{position:absolute;top:21px;transform:translateX(-50%);text-decoration:none;font:500 10px var(--f);color:var(--dim)}
+.daybar .trk i{position:absolute;top:4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#f3c623;border:2.5px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.35);box-sizing:border-box}
+.daybar button{border:1px solid var(--line);background:rgba(255,255,255,.6);border-radius:999px;min-height:38px;padding:0 13px;font:600 12.5px var(--f);flex:none}
+.daybar #dayPP{width:42px;padding:0;display:grid;place-items:center;background:var(--accent);border-color:var(--accent)}
+.daybar #dayPP svg{width:18px;height:18px;fill:#fff;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.daybar button.dk{background:var(--fg);color:#fff;border-color:var(--fg)}
+body.walking .daybar{bottom:auto;top:max(116px,calc(env(safe-area-inset-top) + 106px))}
+body.dayplay #bPhoto,body.dayplay .hint{display:none}
+.sunp .mini.play{display:flex;align-items:center;gap:6px;text-align:left;padding:8px 11px;background:var(--on);border-color:var(--accent);color:var(--fg);font-weight:600}
+.sunp .mini.play svg{width:14px;height:14px;fill:var(--accent);flex:none}
 body.walking .tapebar{bottom:auto;top:max(116px,calc(env(safe-area-inset-top) + 106px))}
 .tapebar .tk{display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(0,0,0,.06);flex:none}
 .tapebar .tk button{border:0;background:none;border-radius:999px;padding:6px 12px;font:600 12.5px var(--f);color:var(--dim)}
@@ -249,6 +269,7 @@ body.photo :is(.top,.side,.title,.where,.joy,.minimap,.legend,#labels,#tags){dis
 <canvas class="minimap glass" id="minimap" hidden></canvas>
 <div id="chips"></div>
 <div class="tip glass" id="tip" hidden></div>
+<div class="daybar glass" id="daybar" hidden></div>
 <div class="tapebar glass" id="tapebar" hidden><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><circle cx="9" cy="12" r="2.2"/><path d="M15 15h6v3h-6"/></svg><span class="ptabs tk"><button data-tk="line">Відстань</button><button data-tk="area">Площа</button></span><span id="tapeMsg"></span><button id="tapeClose" hidden>Замкнути</button><button id="tapeUndo">Назад</button><button id="tapeClear">Стерти все</button><button id="tapeDone" class="dk">Готово</button></div>
 <div id="cmp" hidden><div class="cl"><div class="ch" id="cmpH"><svg viewBox="0 0 24 24"><path d="M9 6l-5 6 5 6M15 6l5 6-5 6"/></svg></div></div><span class="ct l" id="cmpL"></span><span class="ct r" id="cmpR"></span></div>
 <div class="paintbar glass" id="paintbar" hidden>

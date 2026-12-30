@@ -681,6 +681,9 @@ Object.assign(SUN, kyivNow());
 if (Q.get('date')) { const [y, m, d] = Q.get('date').split('-').map(Number); Object.assign(SUN, { y, m: m - 1, d, live: false }); }
 if (Q.get('hour')) { SUN.h = +Q.get('hour'); SUN.live = false; }
 if (Q.get('orient')) SUN.orient = +Q.get('orient');
+// sunWindow walks the whole day minute by minute; the panel asks for 17 days at every tick of a slider, so the answers are kept
+const sunWinC = new Map();
+function sunWin(m, d) { const k = [SUN.y, m, d, SUN.orient, SUN.gap, outside.top].join(); let w = sunWinC.get(k); if (!w) { if (sunWinC.size > 400) sunWinC.clear(); w = sunWindow(SUN.y, m, d, SUN.orient, blockAt); sunWinC.set(k, w); } return w; }
 const blockAt = dl => Math.atan2(outside.top - 1.2, SUN.gap / Math.max(0.2, Math.cos(dl * Math.PI / 180))) * 180 / Math.PI;
 
 /* ================= views ================= */
@@ -859,7 +862,7 @@ const MNAMES = ['січня', 'лютого', 'березня', 'квітня', 
 const doy = (m, d) => Math.round((Date.UTC(2026, m, d) - Date.UTC(2026, 0, 1)) / 864e5) + 1;
 const fromDoy = n => { const t = new Date(Date.UTC(2026, 0, n)); return [t.getUTCMonth(), t.getUTCDate()]; };
 function sunPanelText(st) {
-  const w = sunWindow(SUN.y, SUN.m, SUN.d, SUN.orient, blockAt);
+  const w = sunWin(SUN.m, SUN.d);
   const dname = DIRS.reduce((a, b) => Math.abs(((SUN.orient - b[1] + 540) % 360) - 180) < Math.abs(((SUN.orient - a[1] + 540) % 360) - 180) ? b : a)[0];
   $('sunInfo').innerHTML = `Схід ${hhmm(w.rise)} · захід ${hhmm(w.set)}<br>` +
     (w.from != null ? `Пряме сонце у вікнах: <b>${hhmm(w.from)}–${hhmm(w.to)}</b>` : 'Цього дня пряме сонце у вікна не потрапляє') +
@@ -868,18 +871,19 @@ function sunPanelText(st) {
 function sunFactsHTML() {
   const nm = DIRS.reduce((a, b) => Math.abs(((SUN.orient - b[1] + 540) % 360) - 180) < Math.abs(((SUN.orient - a[1] + 540) % 360) - 180) ? b : a)[0];
   const row = (a, b) => `<div class="row"><span>${a}</span><b>${b}</b></div>`;
-  const w = (m, d) => { const x = sunWindow(SUN.y, m, d, SUN.orient, blockAt); return x.from != null ? hhmm(x.from) + '–' + hhmm(x.to) : 'немає'; };
+  const w = (m, d) => { const x = sunWin(m, d); return x.from != null ? hhmm(x.from) + '–' + hhmm(x.to) : 'немає'; };
   return row('Вікна дивляться', `${nm}, ${SUN.orient}°`) + row('Поверх', '3-й, ≈6,4 м над землею') + row('Будинок навпроти', `4 поверхи, ≈${SUN.gap} м`) +
     row('Сонце у вікнах 21 червня', w(5, 21)) + row('21 березня / 23 вересня', w(2, 21) + ' / ' + w(8, 23)) + row('21 грудня', w(11, 21));
 }
 const MONTHS = ['Січ', 'Лют', 'Бер', 'Кві', 'Тра', 'Чер', 'Лип', 'Сер', 'Вер', 'Жов', 'Лис', 'Гру'];
 function sunYearHTML() {
-  return MONTHS.map((n, m) => { const w = sunWindow(SUN.y, m, 21, SUN.orient, blockAt); const h = w.from != null ? w.to - w.from : 0;
+  return MONTHS.map((n, m) => { const w = sunWin(m, 21); const h = w.from != null ? w.to - w.from : 0;
     return `<div data-m="${m}" class="${m === SUN.m ? 'on' : ''}"><span>${n}</span><i style="width:${Math.round(h / 11 * 100)}%"></i><b>${w.from != null ? hhmm(w.from) + '–' + hhmm(w.to) : 'немає'}</b></div>`; }).join('');
 }
 function p2close() { $('sunp').hidden = true; }
 function openSun() {
   const p = $('sunp'); if (!p.hidden) { p.hidden = true; return; }
+  dayEnd();
   $('styles').hidden = true;
   const today = kyivNow();
   p.innerHTML = `<b class="ttl">Сонце над Львовом</b>
@@ -888,6 +892,7 @@ function openSun() {
     <input type="range" id="sunDay" min="1" max="365" step="1" value="${doy(SUN.m, SUN.d)}">
     <label class="lab">Час: <b id="sunT">${hhmm(SUN.h)}</b> <button class="mini" id="sunNow">Зараз</button></label>
     <input type="range" id="sunH" min="4" max="22" step="0.0833" value="${SUN.h}">
+    <button class="mini play" id="sunPlay"><svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg> Прожити день — сонце від сходу до заходу за пів хвилини</button>
     <label class="lab">Куди дивляться вікна</label>
     <div class="row2">${DIRS.map(([n, a]) => `<button class="mini${Math.abs(SUN.orient - a) < 23 ? ' on' : ''}" data-or="${a}">${n}</button>`).join('')}</div>
     <input type="range" id="sunO" min="0" max="359" step="1" value="${SUN.orient}">
@@ -903,10 +908,61 @@ function openSun() {
   $('sunH').oninput = e => { SUN.h = +e.target.value; SUN.live = false; $('sunT').textContent = hhmm(SUN.h); applyLight(); };
   $('sunO').oninput = e => { SUN.orient = +e.target.value; store.set('orient', SUN.orient); applyLight(); };
   $('sunG').oninput = e => { SUN.gap = +e.target.value; store.set('gap', SUN.gap); $('sunGv').textContent = SUN.gap + ' м'; buildOutside(); applyLight(); };
-  $('sunNow').onclick = () => { Object.assign(SUN, kyivNow(), { live: true }); p.hidden = true; applyLight(); openSun(); };
+  $('sunNow').onclick = () => { dayEnd(); Object.assign(SUN, kyivNow(), { live: true }); p.hidden = true; applyLight(); openSun(); };
+  $('sunPlay').onclick = dayStart;
   applyLight();
 }
 setInterval(() => { if (SUN.live) { Object.assign(SUN, kyivNow()); applyLight(); } }, 60000);
+/* ---------- «Прожити день»: the sun runs from sunrise to sunset in half a minute, the sunbeams crawl across the floors ----------
+   15 light updates a second (applyLight + one shadow pass each) keep the tablet near 30 fps; the bar can be scrubbed. */
+const DAY = { on: false, play: false, speed: 1, t0: 0, t1: 0, w: null, timer: 0, last: 0 };
+const DAY_SECS = 32; // a whole day at 1×
+function dayStart() {
+  const w = sunWin(SUN.m, SUN.d); if (w.rise == null) return;
+  DAY.w = w; DAY.t0 = Math.max(4, w.rise - 0.6); DAY.t1 = Math.min(22, w.set + 0.6);
+  if (!DAY.on || SUN.h < DAY.t0 || SUN.h >= DAY.t1 - 0.05) SUN.h = DAY.t0;
+  if (evening) { evening = false; store.set('evening', false); } // «Вечір» forces night lamps; the day plays in real light
+  SUN.live = false; DAY.on = true; $('sunp').hidden = true; document.body.classList.add('dayplay');
+  dayBarBuild(); dayPlay(true);
+}
+function dayPlay(on) {
+  DAY.play = on; clearInterval(DAY.timer); DAY.last = performance.now();
+  if (on) { if (SUN.h >= DAY.t1 - 0.01) SUN.h = DAY.t0; DAY.timer = setInterval(dayTick, 66); }
+  dayBarSync();
+}
+function dayTick() {
+  const now = performance.now(), dt = Math.min(0.25, (now - DAY.last) / 1000); DAY.last = now;
+  SUN.h = Math.min(DAY.t1, SUN.h + dt * DAY.speed * (DAY.t1 - DAY.t0) / DAY_SECS);
+  applyLight(); dayBarSync();
+  if (SUN.h >= DAY.t1) dayPlay(false);
+}
+function dayEnd() { if (!DAY.on) return; DAY.on = false; dayPlay(false); document.body.classList.remove('dayplay'); $('daybar').hidden = true; }
+const dayX = h => (h - DAY.t0) / (DAY.t1 - DAY.t0) * 100;
+function dayBarBuild() {
+  const b = $('daybar'), w = DAY.w; b.hidden = false;
+  const beam = w.from != null ? `<em class="beam" style="left:${dayX(w.from)}%;width:${dayX(w.to) - dayX(w.from)}%"></em>` : '';
+  const ticks = []; for (let h = Math.ceil(DAY.t0); h <= DAY.t1; h++) if (h % 3 === 0) ticks.push(`<u style="left:${dayX(h)}%">${h}</u>`);
+  b.innerHTML = `<svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    <span class="dt"><b id="dayT"></b><small>${SUN.d} ${MNAMES[SUN.m]}</small></span>
+    <span class="trk" id="dayTrk"><span class="sky" style="--r:${dayX(w.rise)}%;--s:${dayX(w.set)}%"></span>${beam}${ticks.join('')}<i id="dayDot"></i></span>
+    <button id="dayPP" aria-label="Пауза"></button><button id="daySp">1×</button><button id="dayX" class="dk">Готово</button>`;
+  $('dayPP').onclick = () => dayPlay(!DAY.play);
+  $('daySp').onclick = () => { DAY.speed = DAY.speed === 1 ? 2 : DAY.speed === 2 ? 0.5 : 1; dayBarSync(); };
+  $('dayX').onclick = dayEnd;
+  const trk = $('dayTrk');
+  const seek = e => { const r = trk.getBoundingClientRect(); SUN.h = DAY.t0 + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (DAY.t1 - DAY.t0); DAY.last = performance.now(); applyLight(); dayBarSync(); };
+  trk.onpointerdown = e => { trk.setPointerCapture(e.pointerId); trk.onpointermove = seek; seek(e); };
+  trk.onpointerup = trk.onpointercancel = () => { trk.onpointermove = null; };
+}
+function dayBarSync() {
+  if (!DAY.on) return;
+  const w = DAY.w, inSun = w.from != null && SUN.h >= w.from && SUN.h <= w.to;
+  $('dayT').textContent = hhmm(SUN.h); $('dayT').classList.toggle('sun', inSun);
+  $('dayDot').style.left = dayX(SUN.h) + '%';
+  $('dayPP').innerHTML = DAY.play ? '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>';
+  $('dayPP').setAttribute('aria-label', DAY.play ? 'Пауза' : 'Грати');
+  $('daySp').textContent = (DAY.speed === 0.5 ? '½' : DAY.speed) + '×';
+}
 function setMode(m) {
   mode = m; store.set('mode', m);
   document.body.classList.toggle('walking', m === 'walk');
@@ -1884,7 +1940,7 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
 $('bWalls').addEventListener('click', () => { lowWalls = !lowWalls; store.set('low', lowWalls); $('bWalls').classList.toggle('on', lowWalls); applyWalls(); lidShow(); });
 $('bFinish').addEventListener('click', () => { $('sunp').hidden = true; openStyles(); });
 $('bSun').addEventListener('click', openSun);
-$('bLight').addEventListener('click', () => { evening = !evening; lampSt = {}; store.set('lampSt', lampSt); store.set('evening', evening); applyLight(); });
+$('bLight').addEventListener('click', () => { dayEnd(); evening = !evening; lampSt = {}; store.set('lampSt', lampSt); store.set('evening', evening); applyLight(); });
 $('bLabels').addEventListener('click', () => { $('bLabels').classList.toggle('on'); store.set('labels', $('bLabels').classList.contains('on')); });
 function setElec(on) { // electricity view: no furniture, every socket and switch visible with its height
   elecMode = on; powerG.visible = on; store.set('power', on); $('bPower').classList.toggle('on', on); $('legend').hidden = !on; extraG.visible = !raw || on; document.body.classList.toggle('elec', on);
@@ -1971,7 +2027,7 @@ function photoPaint(m) {
 }
 async function takePhoto() {
   if (photo || photoBusy) return; photoBusy = true;
-  setTape(false); setPaint(false); for (const id of ['styles', 'sunp']) $(id).hidden = true; $('panel').classList.remove('open'); hideTip();
+  dayEnd(); setTape(false); setPaint(false); for (const id of ['styles', 'sunp']) $(id).hidden = true; $('panel').classList.remove('open'); hideTip();
   document.body.classList.add('photo'); $('phMsg').textContent = 'Готую сцену…'; $('phBar').style.width = '0';
   walker.goal = null; hideMarker(); keys.clear();
   const small = Math.min(innerWidth, innerHeight) < 600 || matchMedia('(pointer:coarse)').matches, px = Q.get('phpx') ? +Q.get('phpx') : small ? 5e5 : 1.25e6;
@@ -2061,4 +2117,4 @@ const idle = t => t - lastTouch > 8000;
 setQuality(quality, true);
 requestAnimationFrame(loop);
 setInterval(() => store.set('yaw', orbit.yaw), 5000);
-window.__kv = { daylight, takePhoto, closePhoto, photo: () => photo, estimate, cmp: () => cmp, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
+window.__kv = { day: () => ({ ...DAY }), dayStart, dayPlay, dayEnd, daylight, takePhoto, closePhoto, photo: () => photo, estimate, cmp: () => cmp, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
