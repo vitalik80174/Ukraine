@@ -291,6 +291,15 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
 .icons{display:flex;flex-wrap:wrap;gap:6px}
 .icons button{width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-size:22px;line-height:1;padding:0}
 .icons button.y{border-color:var(--ok);background:rgba(47,211,154,.16);box-shadow:0 0 0 2px rgba(47,211,154,.25)}
+.sheet .swap{display:flex;align-items:center;gap:12px;text-align:left;border:1px dashed rgba(47,211,154,.35);background:rgba(47,211,154,.06);border-radius:16px;padding:10px 14px;color:var(--fg);margin-top:-8px;cursor:pointer}
+.sheet .swap[hidden]{display:none}
+.sheet .swap .ic{font-size:24px;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:rgba(255,255,255,.06)}
+.sheet .swap span:nth-child(2){flex:1;display:flex;flex-direction:column;gap:2px}
+.sheet .swap b{font-size:15px}.sheet .swap small{font-size:12px;color:var(--dim)}
+.sheet .swap em{font-style:normal;color:var(--ok);font-weight:800;font-size:18px}
+.sheet .swap:active{background:rgba(47,211,154,.14)}
+.mb.born{animation:born 1.6s ease-out}
+@keyframes born{0%{box-shadow:0 0 0 0 rgba(47,211,154,.9);transform:scale(.9)}25%{transform:scale(1.04)}100%{box-shadow:0 0 0 18px rgba(47,211,154,0);transform:none}}
 .sheet .del{margin-right:auto;background:rgba(255,107,91,.12)!important;color:var(--bad)}
 .tm-in{display:flex;gap:8px}
 .tm-in input{flex:1;min-width:0;font:inherit;color:var(--fg);background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
@@ -467,6 +476,7 @@ h2{margin:0 0 12px;font:700 13px var(--f);letter-spacing:.12em;text-transform:up
       <label class="t"><input type="checkbox" id="cShow"><span>Показати напис</span><input type="text" id="fShow" placeholder="Не забудь парасольку"></label>
     </div>
     <p class="err" id="fErr"></p>
+    <button type="button" class="swap" id="fSwap" hidden><span class="ic" aria-hidden="true">⭐</span><span><b id="fSwapT">Зробити кнопкою</b><small id="fSwapS">ці самі дії одним дотиком у «Швидко»</small></span><em aria-hidden="true">→</em></button>
     <div class="btns"><button type="button" class="cancel del" id="fDel" hidden>Видалити</button><button type="button" class="cancel" id="fCancel">Скасувати</button><button type="submit" class="save">Зберегти</button></div>
   </form>
 </div>
@@ -941,9 +951,29 @@ $('fBright').oninput = () => { $('oBright').textContent = $('fBright').value + '
 $('fVol').oninput = () => { $('oVol').textContent = $('fVol').value + '%'; $('cVol').checked = true; };
 ['fSay', 'fShow'].forEach(id => $(id).oninput = () => { $(id === 'fSay' ? 'cSay' : 'cShow').checked = !!$(id).value.trim(); });
 $('fApp').onchange = () => $('cOpen').checked = true;
-let sceneMode = false, sceneEdit = -1, fIc = '⭐';
+let sceneMode = false, sceneEdit = -1, fIc = '⭐', carry = [];
+const EDITABLE = ['wake', 'brightness', 'volume', 'open', 'say', 'show'];
+// what the form says to do, plus anything Claude added that this simple editor can't show (torch, find…)
+function formActions() {
+  const actions = [];
+  if ($('cWake').checked) actions.push({ do: 'wake' });
+  if ($('cBright').checked) actions.push({ do: 'brightness', level: String($('fBright').value) });
+  if ($('cVol').checked) actions.push({ do: 'volume', level: +$('fVol').value });
+  if ($('cOpen').checked) actions.push({ do: 'open', app: $('fApp').value });
+  if ($('cSay').checked && $('fSay').value.trim()) actions.push({ do: 'say', text: $('fSay').value.trim() });
+  if ($('cShow').checked && $('fShow').value.trim()) actions.push({ do: 'show', text: $('fShow').value.trim() });
+  carry.forEach(a => { if (!EDITABLE.includes(a.do)) actions.push(a); });
+  return actions;
+}
+function paintSwap() {
+  const timer = !sceneMode && String($('fName').value).startsWith(TM_PRE);
+  $('fSwap').hidden = timer;
+  $('fSwap').querySelector('.ic').textContent = sceneMode ? '🕒' : '⭐';
+  $('fSwapT').textContent = sceneMode ? 'Поставити в розклад' : 'Зробити кнопкою';
+  $('fSwapS').textContent = sceneMode ? 'планшет зробить це сам у потрібний час' : 'ці самі дії одним дотиком у «Швидко»';
+}
 function sheetMode(scene) {
-  sceneMode = scene; $('fTimeL').hidden = scene; $('fWhen').hidden = scene; $('fIcons').hidden = !scene; $('fDel').hidden = !(scene && sceneEdit >= 0);
+  sceneMode = scene; paintSwap(); $('fTimeL').hidden = scene; $('fWhen').hidden = scene; $('fIcons').hidden = !scene; $('fDel').hidden = !(scene && sceneEdit >= 0);
   $('fTime').required = !scene; $('fName').placeholder = scene ? 'Наприклад, Мультики' : 'Наприклад, Ранок';
 }
 function openSheet(p, tpl) {
@@ -952,6 +982,7 @@ function openSheet(p, tpl) {
   $('sheetTitle').textContent = tpl ? tpl.ic + ' ' + p.name : p ? 'Змінити розклад' : 'Новий розклад';
   $('fErr').textContent = '';
   const acts = p ? p.actions || [] : [{ do: 'wake' }, { do: 'open', app: 'ua.nebo.vikno' }];
+  carry = acts.slice();
   const get = d => acts.find(a => a.do === d);
   $('fTime').value = p ? p.time : '07:30'; $('fName').value = p ? p.name : '';
   fDays = p && !p.date ? p.days : '1111100';
@@ -966,7 +997,7 @@ function openSheet(p, tpl) {
   $('fApp').value = op ? op.app : 'ua.nebo.vikno';
   const sy = get('say'); $('cSay').checked = !!sy; $('fSay').value = sy ? sy.text : '';
   const sh = get('show'); $('cShow').checked = !!sh; $('fShow').value = sh ? sh.text : '';
-  $('sheet').hidden = false;
+  paintSwap(); $('sheet').hidden = false;
 }
 $('btnAdd').onclick = () => openSheet(null);
 $('fCancel').onclick = () => $('sheet').hidden = true;
@@ -974,15 +1005,7 @@ $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = tru
 $('planForm').onsubmit = e => {
   e.preventDefault();
   if (sceneMode) return saveScene();
-  const actions = [];
-  if ($('cWake').checked) actions.push({ do: 'wake' });
-  if ($('cBright').checked) actions.push({ do: 'brightness', level: String($('fBright').value) });
-  if ($('cVol').checked) actions.push({ do: 'volume', level: +$('fVol').value });
-  if ($('cOpen').checked) actions.push({ do: 'open', app: $('fApp').value });
-  if ($('cSay').checked && $('fSay').value.trim()) actions.push({ do: 'say', text: $('fSay').value.trim() });
-  if ($('cShow').checked && $('fShow').value.trim()) actions.push({ do: 'show', text: $('fShow').value.trim() });
-  // keep anything Claude added that this simple editor can't show (volume, torch…)
-  if (editing) (editing.actions || []).forEach(a => { if (!['wake', 'brightness', 'volume', 'open', 'say', 'show'].includes(a.do)) actions.push(a); });
+  const actions = formActions();
   if (!$('fTime').value) return $('fErr').textContent = 'Вкажіть час';
   if (!fDate && !fDays.includes('1')) return $('fErr').textContent = 'Оберіть хоча б один день';
   if (!actions.length) return $('fErr').textContent = 'Позначте, що зробити';
@@ -1039,14 +1062,7 @@ function openScene(i) {
   if (i < 0) setTimeout(() => $('fName').focus(), 50);
 }
 function saveScene() {
-  const actions = [];
-  if ($('cWake').checked) actions.push({ do: 'wake' });
-  if ($('cBright').checked) actions.push({ do: 'brightness', level: String($('fBright').value) });
-  if ($('cVol').checked) actions.push({ do: 'volume', level: +$('fVol').value });
-  if ($('cOpen').checked) actions.push({ do: 'open', app: $('fApp').value });
-  if ($('cSay').checked && $('fSay').value.trim()) actions.push({ do: 'say', text: $('fSay').value.trim() });
-  if ($('cShow').checked && $('fShow').value.trim()) actions.push({ do: 'show', text: $('fShow').value.trim() });
-  if (sceneEdit >= 0) (scenes[sceneEdit].actions || []).forEach(a => { if (!['wake', 'brightness', 'volume', 'open', 'say', 'show'].includes(a.do)) actions.push(a); });
+  const actions = formActions();
   const name = $('fName').value.trim();
   if (!name) { $('fErr').textContent = 'Дайте кнопці назву'; return $('fName').focus(); }
   if (!actions.length) return $('fErr').textContent = 'Позначте, що зробити';
@@ -1062,6 +1078,48 @@ $('fDel').onclick = () => {
   d.querySelector('.undo').onclick = () => { scenes.splice(Math.min(i, scenes.length), 0, c); saveScenes(); renderScenes(); d.remove(); };
   document.body.appendChild(d); setTimeout(() => d.remove(), 5000);
 };
+
+// ---------- «Кнопка ⇄ розклад»: a plan becomes a button in «Швидко», a button goes into the schedule ----------
+const IC_GUESS = [[/ранок|доброго|будильн/i, '☀️'], [/ніч|сон|добраніч|спат/i, '🌙'], [/небо|тривог|карт/i, '📡'], [/вікно/i, '🪟'], [/мульт|фільм|кіно|youtube/i, '🎬'],
+  [/чита|книж/i, '📖'], [/музик|пісн/i, '🎵'], [/гра|ігр/i, '🎮'], [/йог|медит|спорт|зарядк/i, '🧘'], [/кух|вечер|обід|снідан|готу/i, '🍳'], [/ванн|душ/i, '🛁'], [/вдома|привіт|поверн/i, '👋'], [/тиш|світл|ліхтар/i, '💡']];
+function guessIcon(name, actions) {
+  const s = name + ' ' + actions.map(a => (a.app || '') + ' ' + (a.text || '')).join(' ');
+  for (const [re, ic] of IC_GUESS) if (re.test(s)) return ic;
+  const op = actions.find(a => a.do === 'open');
+  return op && op.app === 'ua.nebo.widget' ? '📡' : op && op.app === 'ua.nebo.vikno' ? '🪟' : '⭐';
+}
+function planToScene() {
+  const actions = formActions();
+  if (!actions.length) return $('fErr').textContent = 'Позначте, що зробити';
+  const name = ($('fName').value.trim() || (editing && editing.name) || $('fTime').value).slice(0, 40);
+  const j = scenes.findIndex(c => c.name.toLowerCase() === name.toLowerCase());
+  if (j < 0 && scenes.length >= 12) return $('fErr').textContent = 'Уже 12 кнопок — видаліть якусь, щоб додати нову';
+  const before = j >= 0 ? scenes[j] : null, c = { ic: before ? before.ic : guessIcon(name, actions), name: before ? before.name : name, actions };
+  const at = j >= 0 ? j : scenes.length;
+  if (before) scenes[j] = c; else scenes.push(c);
+  saveScenes(); renderScenes(); $('sheet').hidden = true;
+  const b = $('myk').querySelector(`.mb[data-i="${at}"]`);
+  if (b) { b.scrollIntoView({ block: 'center', behavior: 'smooth' }); b.classList.add('born'); setTimeout(() => b.classList.remove('born'), 1700); }
+  const d = document.createElement('div'); d.className = 'toast';
+  d.append((before ? 'Оновив кнопку ' : 'Нова кнопка ') + c.ic + ' ' + c.name + ' у «Швидко»');
+  const u = document.createElement('button'); u.className = 'undo'; u.textContent = 'Повернути';
+  u.onclick = () => { if (before) scenes[at] = before; else scenes.splice(at, 1); saveScenes(); renderScenes(); d.remove(); };
+  d.appendChild(u); document.body.appendChild(d); setTimeout(() => d.remove(), 5000);
+}
+function sceneToPlan() {
+  const actions = formActions(), name = $('fName').value.trim();
+  if (!actions.length) return $('fErr').textContent = 'Позначте, що зробити';
+  let mine = null; try { mine = JSON.parse(P.plans()).find(x => String(x.name).toLowerCase() === (name || '').toLowerCase()); } catch (e) {}
+  // the next half hour from now — a reasonable first guess the user then changes
+  const n = new Date(Math.ceil((Date.now() + 60000) / 1800000) * 1800000), tt = z2(n.getHours()) + ':' + z2(n.getMinutes());
+  const ic = fIc;
+  openSheet(mine ? Object.assign({}, mine, { actions }) : { name, time: tt, days: '1111111', actions });
+  if (!mine) editing = null;
+  $('sheetTitle').textContent = '🕒 ' + ic + ' ' + (name || 'Кнопка') + ' — коли?';
+  setTimeout(() => $('fTime').focus(), 60);
+}
+$('fSwap').onclick = () => { $('fErr').textContent = ''; sceneMode ? sceneToPlan() : planToScene(); };
+$('fName').addEventListener('input', paintSwap);
 
 // ---------- «Готові плани»: a tap opens the editor already filled in — change the time and save ----------
 const TPLS = [
@@ -1260,6 +1318,7 @@ if (qs.get('at')) { $('tmText').value = 'Зателефонувати мамі';
 const v = P.version(); if (v) $('ver').textContent = 'Версія ' + v + ' · Лабораторія Claude';
 renderScenes();
 if (qs.get('scene')) openScene(qs.get('scene') === 'new' ? -1 : +qs.get('scene'));
+if (qs.get('swap') === 'plan') { openScene(0); sceneToPlan(); }
 render(); setInterval(render, 1500);
 if (qs.get('edit')) openSheet(qs.get('edit') === 'new' ? null : JSON.parse(P.plans())[0]);
 if (qs.get('tpl')) { const t = TPLS[+qs.get('tpl') || 0]; openSheet(JSON.parse(JSON.stringify(t.p)), t); }
