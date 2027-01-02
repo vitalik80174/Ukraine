@@ -274,7 +274,7 @@ for (const d of P.doors) {
   // a closed door is a wall for walking
   const ex = d.x + Math.cos(closed) * d.w, ez = d.z - Math.sin(closed) * d.w;
   const block = [Math.min(d.x, ex) - 0.03, Math.min(d.z, ez) - 0.03, Math.max(d.x, ex) + 0.03, Math.max(d.z, ez) + 0.03, 3];
-  const o = { g, kind: 'door', a0: closed, a1: open, open: startOpen, cur: startOpen ? 1 : 0, block, inner: !d.entry && !d.white };
+  const o = { g, kind: 'door', a0: closed, a1: open, open: startOpen, cur: startOpen ? 1 : 0, block, entry: !!d.entry, inner: !d.entry && !d.white };
   if (!startOpen) solids.push(block);
   g.traverse(m => { m.userData.openable = g; });
   openables.push(o);
@@ -688,6 +688,7 @@ const blockAt = dl => Math.atan2(outside.top - 1.2, SUN.gap / Math.max(0.2, Math
 
 /* ================= views ================= */
 let mode = Q.get('mode') || store.get('mode', 'doll'); // doll | walk | plan
+let tour = null; // the guided tour while it runs (see tourStart)
 let lowWalls = store.get('low', false), evening = Q.get('night') ? true : store.get('evening', false);
 const orbit = { yaw: store.get('yaw', -0.5), pitch: 0.95, dist: Math.min(26, 15 * Math.max(1, 1.15 / (innerWidth / Math.max(1, innerHeight)))), tx: CX, tz: CZ + 0.3 };
 const walker = { x: P.start[0], z: P.start[1], yaw: P.start[2], pitch: -0.05, bob: 0, goal: null };
@@ -964,6 +965,7 @@ function dayBarSync() {
   $('daySp').textContent = (DAY.speed === 0.5 ? '½' : DAY.speed) + '×';
 }
 function setMode(m) {
+  if (m !== 'walk' && tour) tourEnd(false);
   mode = m; store.set('mode', m);
   document.body.classList.toggle('walking', m === 'walk');
   document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
@@ -997,12 +999,12 @@ function planDist() { // fit the whole plan on screen
 
 /* ================= walking with collisions ================= */
 const RAD = 0.22;
-function blocked(x, z) {
+function blocked(x, z, R = RAD) {
   if (x < -0.05 || z < -0.05 || x > P.width + 0.05 || z > P.depthWithBalcony) return true;
   for (const [x1, z1, x2, z2, isFx] of solids) {
     if (isFx && raw) continue;
     const cx = Math.max(x1, Math.min(x, x2)), cz = Math.max(z1, Math.min(z, z2));
-    if ((x - cx) ** 2 + (z - cz) ** 2 < RAD * RAD) return true;
+    if ((x - cx) ** 2 + (z - cz) ** 2 < R * R) return true;
   }
   return false;
 }
@@ -1136,6 +1138,7 @@ function drawMinimap() {
   mx.arc(px, pz, 26, a - Math.PI / 2 - 0.6, a - Math.PI / 2 + 0.6); mx.closePath(); mx.fill();
   mx.fillStyle = '#c9733a'; mx.beginPath(); mx.arc(px, pz, 5, 0, 7); mx.fill();
   mx.strokeStyle = '#fff'; mx.lineWidth = 2; mx.stroke();
+  drawTourRoute(X, Z);
   if (walker.goal) { mx.strokeStyle = '#c9733a'; mx.beginPath(); mx.arc(X(walker.goal.x), Z(walker.goal.z), 4, 0, 7); mx.stroke(); }
 }
 mm.addEventListener('pointerdown', e => { // tap the minimap → jump there
@@ -1144,6 +1147,180 @@ mm.addEventListener('pointerdown', e => { // tap the minimap → jump there
   const x = (e.clientX - r.left - MM_PAD) / k - 0.3, z = (e.clientY - r.top - MM_PAD) / k - 0.3;
   for (let rr = 0; rr < 1; rr += 0.05) for (let i = 0; i < 12; i++) { const tx = x + Math.cos(i * 0.52) * rr, tz = z + Math.sin(i * 0.52) * rr; if (!blocked(tx, tz)) { walker.x = tx; walker.z = tz; walker.goal = null; hideMarker(); invalidate(); return; } }
 });
+
+/* ================= guided tour: the walk goes room by room on its own ================= */
+// Stops are found by room name, so both layouts work; a stop whose room is missing or can't be reached is skipped.
+// The route is found on a 8 cm grid (A*, cells near walls cost more, so it keeps to the middle of doorways),
+// then straightened where a line stays 27 cm clear of everything; the camera glides along it and looks ahead.
+const TOUR_STOPS = [
+  { room: 'Передпокій', x: 6.7, z: 0.75, yaw: Math.PI },
+  { room: 'Гардеробна', x: 5.1, z: 0.95, yaw: -Math.PI / 2 },
+  { room: 'Кухня-вітальня', x: 2.5, z: 6.3, yaw: -0.15 },
+  { room: 'Кімната', x: 5.67, z: 4.0, yaw: Math.PI },
+  { room: 'Спальня', x: 8.4, z: 4.1, yaw: Math.PI },
+  { room: 'Балкон', x: 8.84, z: P.depth + 0.72, yaw: Math.PI },
+  { room: 'Ванна', x: 9.0, z: 2.0, yaw: Math.PI / 2 },
+  { room: 'Туалет', x: 9.15, z: 0.45, yaw: Math.PI / 2 }
+];
+const TG = 0.08, TOUR_LOOK = 5.5, TOUR_V = 0.8;
+const angTo = (a, b) => ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+const sstep = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+function tourGrid() { // rebuilt at each start: furniture, the style and the doors may have changed
+  const x0 = -0.1, z0 = -0.1, nx = Math.ceil((P.width + 0.2) / TG) + 1, nz = Math.ceil((P.depthWithBalcony + 0.2) / TG) + 1;
+  const free = new Uint8Array(nx * nz), wide = new Uint8Array(nx * nz), near = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + i * TG, z = z0 + j * TG, k = j * nx + i;
+    if (blocked(x, z)) continue;
+    free[k] = 1; wide[k] = blocked(x, z, 0.27) ? 0 : 1; near[k] = blocked(x, z, 0.42) ? 1 : 0;
+  }
+  return { x0, z0, nx, nz, free, wide, near, cell(x, z) { return [Math.round((x - x0) / TG), Math.round((z - z0) / TG)]; } };
+}
+function gridNearest(g, x, z, maxR) { // the free cell closest to a point
+  const [ci, cj] = g.cell(x, z), rr = Math.ceil(maxR / TG);
+  let best = -1, bd = 1e9;
+  for (let dj = -rr; dj <= rr; dj++) for (let di = -rr; di <= rr; di++) {
+    const i = ci + di, j = cj + dj; if (i < 0 || j < 0 || i >= g.nx || j >= g.nz || !g.free[j * g.nx + i]) continue;
+    const d = di * di + dj * dj; if (d < bd) { bd = d; best = j * g.nx + i; }
+  }
+  return best;
+}
+function tourPath(g, ax, az, bx, bz) {
+  const s = gridNearest(g, ax, az, 0.6), e = gridNearest(g, bx, bz, 0.6); if (s < 0 || e < 0) return null;
+  const N = g.nx * g.nz, cost = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const ex = e % g.nx, ez = (e / g.nx) | 0, h = k => { const dx = Math.abs(k % g.nx - ex), dz = Math.abs(((k / g.nx) | 0) - ez); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+  const heap = [[h(s), s]]; cost[s] = 0;
+  const push = it => { heap.push(it); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= it[0]) break; heap[i] = heap[p]; i = p; } heap[i] = it; };
+  const pop = () => { const top = heap[0], lastIt = heap.pop(); if (heap.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= lastIt[0]) break; heap[i] = heap[c]; i = c; } heap[i] = lastIt; } return top; };
+  while (heap.length) {
+    const [, k] = pop(); if (done[k]) continue; done[k] = 1; if (k === e) break;
+    const i = k % g.nx, j = (k / g.nx) | 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      if (!di && !dj) continue; const ni = i + di, nj = j + dj; if (ni < 0 || nj < 0 || ni >= g.nx || nj >= g.nz) continue;
+      const n = nj * g.nx + ni; if (!g.free[n] || done[n]) continue;
+      if (di && dj && (!g.free[j * g.nx + ni] || !g.free[nj * g.nx + i])) continue; // no cutting corners
+      const c = cost[k] + (di && dj ? 1.414 : 1) * (g.near[n] ? 2.6 : 1);
+      if (c < cost[n]) { cost[n] = c; from[n] = k; push([c + h(n), n]); }
+    }
+  }
+  if (!done[e]) return null;
+  const cells = []; for (let k = e; k >= 0; k = from[k]) cells.push([g.x0 + (k % g.nx) * TG, g.z0 + ((k / g.nx) | 0) * TG]);
+  cells.reverse(); cells[0] = [ax, az]; if (cells.length > 1) cells[cells.length - 1] = [bx, bz]; else cells.push([bx, bz]);
+  const clear = (a, b) => { // the straight line stays 27 cm away from walls and furniture
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.ceil(L / 0.04);
+    for (let q = 1; q < n; q++) { const [i, j] = g.cell(a[0] + (b[0] - a[0]) * q / n, a[1] + (b[1] - a[1]) * q / n); if (!g.wide[j * g.nx + i]) return false; }
+    return true;
+  };
+  const pts = [cells[0]]; let i = 0;
+  while (i < cells.length - 1) { let j = i + 1; while (j + 1 < cells.length && clear(cells[i], cells[j + 1])) j++; pts.push(cells[j]); i = j; }
+  const acc = [0]; for (let q = 1; q < pts.length; q++) acc.push(acc[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]));
+  return { pts, acc, len: acc[acc.length - 1] };
+}
+function pathAt(p, s) {
+  s = Math.max(0, Math.min(p.len, s)); let q = 1; while (q < p.acc.length - 1 && p.acc[q] < s) q++;
+  const a = p.pts[q - 1], b = p.pts[q] || a, L = (p.acc[q] - p.acc[q - 1]) || 1, t = (s - p.acc[q - 1]) / L;
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+function tourStart(from = 0) {
+  if (photo) closePhoto(); hideTip(); setTape(false); setPaint(false); for (const id of ['styles', 'sunp']) $(id).hidden = true; $('panel').classList.remove('open');
+  if (elecMode) setElec(false);
+  const opened = [];
+  for (const o of openables) if (o.kind === 'door' && !o.entry && !o.open) { toggleOpenable(o); opened.push(o); } // every inner door open for the walk
+  if (mode !== 'walk') setMode('walk');
+  const g = tourGrid(), stops = [];
+  for (const d of TOUR_STOPS) {
+    const room = P.rooms.find(r => r.name === d.room); if (!room) continue;
+    const k = gridNearest(g, d.x, d.z, 0.7); if (k < 0) continue;
+    const x = g.x0 + (k % g.nx) * TG, z = g.z0 + ((k / g.nx) | 0) * TG;
+    if (!room.rects.some(([a, b, c, e]) => x >= a && x <= c && z >= b && z <= e)) continue;
+    const lab = roomLabels.find(l => l.name === d.room);
+    stops.push({ ...d, x, z, area: lab ? lab.area : 0 });
+  }
+  walker.goal = null; hideMarker(); keys.clear();
+  tour = { g, stops, i: -1, phase: 'go', path: null, s: 0, t: 0, y0: 0, paused: false, opened, cap: -1 };
+  document.body.classList.add('touring'); document.body.classList.remove('tourpause'); $('bTour').classList.add('on');
+  if (from === 0 && stops.length) { // begin at the front door, looking in
+    walker.x = stops[0].x; walker.z = Math.max(stops[0].z - 0.35, 0.3); walker.yaw = stops[0].yaw; walker.pitch = -0.06;
+  }
+  tourNext(from);
+  tourBar(); invalidate(true);
+}
+function tourNext(i) {
+  const T = tour; if (!T) return;
+  for (; i < T.stops.length; i++) {
+    const st = T.stops[i], p = tourPath(T.g, walker.x, walker.z, st.x, st.z);
+    if (p) { T.i = i; T.path = p; T.s = 0; T.phase = 'go'; T.t = 0; tourBar(); return; }
+  }
+  tourEnd(true);
+}
+function tourEnd(finished) {
+  if (!tour) return;
+  for (const o of tour.opened) if (o.open && !tourInDoor(o)) toggleOpenable(o);
+  tour = null; document.body.classList.remove('touring', 'tourpause'); $('bTour').classList.remove('on'); $('tourbar').hidden = true;
+  tourCaption(finished ? { room: 'Екскурсію завершено', sub: 'далі — джойстиком або дотиком до підлоги' } : null);
+  invalidate(true);
+}
+function tourInDoor(o) { const [x1, z1, x2, z2] = o.block; return walker.x > x1 - 0.3 && walker.x < x2 + 0.3 && walker.z > z1 - 0.3 && walker.z < z2 + 0.3; }
+function tourPause(on) {
+  const T = tour; if (!T || T.paused === on) return;
+  T.paused = on; document.body.classList.toggle('tourpause', on);
+  if (!on) { // go on from wherever the viewer has walked to
+    if (T.phase === 'go') tourNext(T.i); else { T.t = 0; T.y0 = walker.yaw; }
+  }
+  tourBar(); invalidate();
+}
+let capTimer = 0;
+function tourCaption(st) {
+  const el = $('tourCap'); clearTimeout(capTimer);
+  if (!st) { el.hidden = true; return; }
+  const T = tour, sub = st.sub || `${st.area.toFixed(2).replace('.', ',')} м² · ${T ? T.i + 1 : ''} з ${T ? T.stops.length : ''}`;
+  el.innerHTML = `<b>${st.room}</b><small>${sub}</small>`; el.hidden = false;
+  el.classList.remove('in'); void el.offsetWidth; el.classList.add('in');
+  capTimer = setTimeout(() => { el.hidden = true; }, st.sub ? 4000 : 6500);
+}
+function tourBar() {
+  const b = $('tourbar'), T = tour; if (!T) { b.hidden = true; return; }
+  b.hidden = false;
+  const pp = T.paused ? '<svg viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></svg>' : '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>';
+  b.innerHTML = `<button id="tourPP" class="pp" aria-label="${T.paused ? 'Далі' : 'Пауза'}">${pp}</button><div class="stops">${T.stops.map((s, i) =>
+    `<button data-ts="${i}" class="${i === T.i ? 'on' : i < T.i ? 'was' : ''}">${s.room === 'Кухня-вітальня' ? 'Кухня' : s.room}</button>`).join('')}</div><button id="tourX" aria-label="Закінчити екскурсію">×</button>`;
+  $('tourPP').onclick = () => tourPause(!T.paused);
+  $('tourX').onclick = () => tourEnd(false);
+  b.querySelectorAll('[data-ts]').forEach(c => { c.onclick = () => { T.paused = false; document.body.classList.remove('tourpause'); tourNext(+c.dataset.ts); }; });
+  const on = b.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+function tourStep(dt) { // true while the camera moves
+  const T = tour; if (!T || T.paused || mode !== 'walk') return false;
+  const st = T.stops[T.i];
+  if (T.phase === 'go') {
+    const rem = T.path.len - T.s, v = Math.min(TOUR_V, 0.22 + rem * 0.9, 0.3 + T.s * 1.4);
+    T.s = Math.min(T.path.len, T.s + v * dt);
+    const [x, z] = pathAt(T.path, T.s); walker.x = x; walker.z = z; walker.bob += dt * 8 * v / TOUR_V;
+    const [lx, lz] = pathAt(T.path, T.s + 1.1);
+    const travel = Math.hypot(lx - x, lz - z) > 0.05 ? Math.atan2(lx - x, -(lz - z)) : st.yaw;
+    const want = travel + angTo(travel, st.yaw) * sstep(1.4, 0.2, rem);
+    walker.yaw += angTo(walker.yaw, want) * Math.min(1, dt * 2.6);
+    walker.pitch += (-0.06 - walker.pitch) * Math.min(1, dt * 2);
+    if (rem < 1.8 && T.cap !== T.i) { T.cap = T.i; tourCaption(st); }
+    if (T.s >= T.path.len) { T.phase = 'look'; T.t = 0; T.y0 = walker.yaw; if (T.cap !== T.i) { T.cap = T.i; tourCaption(st); } }
+  } else { // look around: face the room, glance right, then left, then back
+    T.t += dt; const k = T.t / TOUR_LOOK;
+    walker.yaw = T.y0 + angTo(T.y0, st.yaw) * sstep(0, 0.16, k) + 0.62 * Math.sin((k - 0.16) / 0.84 * Math.PI * 2) * (k > 0.16 ? 1 : 0) * sstep(0.16, 0.3, k);
+    walker.pitch += (-0.04 - walker.pitch) * Math.min(1, dt * 2);
+    if (T.t >= TOUR_LOOK) tourNext(T.i + 1);
+  }
+  return true;
+}
+function drawTourRoute(X, Z) { // the rest of the route and the stops on the minimap
+  const T = tour; if (!T) return;
+  mx.save(); mx.setLineDash([4, 4]); mx.strokeStyle = '#a85522'; mx.lineWidth = 2; mx.beginPath();
+  if (T.phase === 'go' && T.path) { const [x, z] = pathAt(T.path, T.s); mx.moveTo(X(x), Z(z)); for (let q = 1; q < T.path.pts.length; q++) if (T.path.acc[q] > T.s) mx.lineTo(X(T.path.pts[q][0]), Z(T.path.pts[q][1])); }
+  mx.stroke(); mx.restore();
+  T.stops.forEach((s, i) => { mx.fillStyle = i < T.i ? 'rgba(168,85,34,.35)' : i === T.i ? '#a85522' : '#fff'; mx.strokeStyle = '#a85522'; mx.lineWidth = 1.5; mx.beginPath(); mx.arc(X(s.x), Z(s.z), i === T.i ? 4.5 : 3.2, 0, 7); mx.fill(); mx.stroke(); });
+}
+$('bTour').addEventListener('click', () => tour ? tourEnd(false) : tourStart(0));
+cv.addEventListener('pointerdown', () => { if (tour && !tour.paused) tourPause(true); });
+mm.addEventListener('pointerdown', () => { if (tour && !tour.paused) tourPause(true); }, true);
+jb.addEventListener('pointerdown', () => { if (tour && !tour.paused) tourPause(true); }, true);
 
 /* ================= size and socket tags ================= */
 const fmt = v => v.toFixed(2).replace('.', ',');
@@ -2080,7 +2257,9 @@ function loop(t) {
     if (joy) { fx = joy.x; fz = joy.y; }
     if (keys.has('w') || keys.has('ArrowUp')) fz = -1; if (keys.has('s') || keys.has('ArrowDown')) fz = 1;
     if (keys.has('a') || keys.has('ArrowLeft')) fx = -1; if (keys.has('d') || keys.has('ArrowRight')) fx = 1;
-    if (fx || fz) {
+    if ((fx || fz) && tour && !tour.paused) tourPause(true);
+    if (tourStep(dt)) moving = true;
+    else if (fx || fz) {
       walker.goal = null; hideMarker(); moving = true;
       const sp = 1.6 * dt, s = Math.sin(walker.yaw), c = Math.cos(walker.yaw);
       walk((c * fx - s * fz) * sp, (s * fx + c * fz) * sp); walker.bob += dt * 9 * Math.min(1, Math.hypot(fx, fz));
@@ -2117,4 +2296,4 @@ const idle = t => t - lastTouch > 8000;
 setQuality(quality, true);
 requestAnimationFrame(loop);
 setInterval(() => store.set('yaw', orbit.yaw), 5000);
-window.__kv = { day: () => ({ ...DAY }), dayStart, dayPlay, dayEnd, daylight, takePhoto, closePhoto, photo: () => photo, estimate, cmp: () => cmp, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
+window.__kv = { tour: () => tour, tourStart, tourEnd, tourPause, tourNext, day: () => ({ ...DAY }), dayStart, dayPlay, dayEnd, daylight, takePhoto, closePhoto, photo: () => photo, estimate, cmp: () => cmp, vars: () => paintVars, paintSet: () => paintSet, survey, setTape, setTapeKind, tapes: () => tapes, areas: () => areas, areaTap, setMode, walker, orbit, solids, P, openables, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geos: renderer.info.memory.geometries, tex: renderer.info.memory.textures, progs: renderer.info.programs.length, frames, free: (x, z) => !blocked(x, z), pr: curPR, movePR, quality, lite }), invalidate, renderer, scene, sun };
